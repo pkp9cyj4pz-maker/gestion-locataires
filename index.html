@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Gestion Locataires</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f3a5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>
+:root{
+  --bg:#f4f6f9; --card:#fff; --ink:#1b2430; --muted:#6b7686; --line:#e2e7ee;
+  --brand:#1f3a5f; --brand2:#2f5d8f; --ok:#1e8e5a; --okbg:#e3f5ec; --warn:#c77700; --warnbg:#fff3dd;
+  --bad:#c0392b; --badbg:#fde7e4; --fam:#7a4fb0; --fambg:#f1e9fb; --r:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+button,input,select,textarea{font:inherit}
+.hidden{display:none!important}
+header.top{position:sticky;top:0;z-index:20;background:var(--brand);color:#fff;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));display:flex;align-items:center;gap:12px}
+header.top h1{font-size:17px;margin:0;flex:1;font-weight:650;letter-spacing:.2px}
+header.top select{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:10px;padding:6px 8px}
+header.top select option{color:#000}
+.iconbtn{background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:10px;padding:7px 10px;cursor:pointer}
+main{max-width:1050px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:var(--r);box-shadow:0 1px 2px rgba(0,0,0,.05);border:1px solid var(--line);padding:16px;margin-bottom:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.stat .l{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.stat .v{font-size:22px;font-weight:700;margin-top:2px}
+.stat.ok .v{color:var(--ok)} .stat.bad .v{color:var(--bad)} .stat.fam .v{color:var(--fam)}
+.bars{display:flex;align-items:flex-end;gap:6px;height:120px;margin-top:8px}
+.bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;height:100%}
+.bar .stack{width:100%;display:flex;flex-direction:column-reverse;border-radius:6px 6px 0 0;overflow:hidden;min-height:2px;background:var(--line)}
+.bar .d{background:var(--brand2)} .bar .f{background:var(--fam)}
+.bar small{font-size:10px;color:var(--muted)}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.tabs{display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px}
+.tabs button{border:0;background:none;padding:7px 12px;border-radius:9px;cursor:pointer;color:var(--muted)}
+.tabs button.on{background:var(--brand);color:#fff}
+.search{flex:1;min-width:150px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.btn{border:0;border-radius:11px;padding:9px 14px;cursor:pointer;font-weight:600;background:var(--brand);color:#fff;white-space:nowrap}
+.btn.sec{background:#e8edf4;color:var(--brand)}
+.btn.danger{background:var(--badbg);color:var(--bad)}
+.btn.ok{background:var(--ok)}
+.btn:disabled{opacity:.5;cursor:default}
+.tenant{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:10px}
+.tenant .head{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.tenant .name{font-weight:700;font-size:16px}
+.tenant .sub{color:var(--muted);font-size:13px}
+.tenant .actions{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;margin-left:6px;vertical-align:2px}
+.tag.d{background:#e6eef8;color:var(--brand2)} .tag.f{background:var(--fambg);color:var(--fam)} .tag.x{background:#eee;color:#777}
+.months{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;margin-top:12px}
+.m{border:0;border-radius:8px;padding:6px 0;font-size:11px;font-weight:700;cursor:pointer;text-align:center;background:#f0f2f5;color:#9aa3ae}
+.m.paid{background:var(--okbg);color:var(--ok)} .m.part{background:var(--warnbg);color:var(--warn)}
+.m.late{background:var(--badbg);color:var(--bad)} .m.todo{background:#f0f2f5;color:#7c8794}
+.m.none{background:transparent;color:#ccd2da;cursor:default;border:1px dashed #e3e7ec}
+.m span{display:block;font-weight:500;font-size:10px}
+.tsum{display:flex;gap:14px;margin-top:8px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.tsum b{color:var(--ink)}
+.empty{text-align:center;color:var(--muted);padding:30px 10px}
+/* modal */
+.overlay{position:fixed;inset:0;background:rgba(15,25,40,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+@media(min-width:700px){.overlay{align-items:center}}
+.modal{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px;padding-bottom:max(18px,env(safe-area-inset-bottom))}
+@media(min-width:700px){.modal{border-radius:18px}}
+.modal h2{margin:0 0 12px;font-size:18px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid .full{grid-column:1/-1}
+label{display:block;font-size:12px;color:var(--muted);font-weight:600;margin-bottom:3px}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+textarea{min-height:70px;resize:vertical}
+fieldset{border:1px solid var(--line);border-radius:12px;padding:10px 12px 12px;margin:0 0 10px}
+legend{font-size:12px;font-weight:700;color:var(--brand);padding:0 6px}
+.mfoot{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.mfoot .left{margin-right:auto}
+.catpick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.catpick label{border:2px solid var(--line);border-radius:12px;padding:10px;cursor:pointer;color:var(--ink);font-size:14px;margin:0}
+.catpick input{width:auto;margin-right:6px}
+.catpick label.on-d{border-color:var(--brand2);background:#eef4fb}
+.catpick label.on-f{border-color:var(--fam);background:var(--fambg)}
+.catpick small{display:block;color:var(--muted);font-weight:400;font-size:12px;margin-top:3px}
+/* auth */
+.auth{max-width:380px;margin:9vh auto;padding:0 16px}
+.auth .logo{width:56px;height:56px;border-radius:16px;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-size:28px;margin:0 auto 12px}
+.auth h1{text-align:center;font-size:22px;margin:0 0 4px}
+.auth p.c{text-align:center;color:var(--muted);margin:0 0 18px}
+.auth .card > div{margin-bottom:10px}
+.link{background:none;border:0;color:var(--brand2);cursor:pointer;padding:0;text-decoration:underline;font-size:13px}
+.msg{font-size:13px;padding:9px 11px;border-radius:10px;margin-bottom:10px}
+.msg.err{background:var(--badbg);color:var(--bad)} .msg.info{background:var(--okbg);color:var(--ok)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1b2430;color:#fff;padding:10px 16px;border-radius:12px;z-index:99;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.2)}
+.note{font-size:12px;color:var(--muted)}
+.ids{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.idslot{display:flex;flex-direction:column;gap:6px;align-items:stretch;text-align:center}
+.idprev{aspect-ratio:1.586;border:1px dashed #cfd6df;border-radius:10px;background:#f7f9fb;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px;overflow:hidden}
+.idprev img{width:100%;height:100%;object-fit:contain}
+.yn{grid-template-columns:1fr 1fr}.yn label{text-align:center;font-weight:600}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.months{grid-template-columns:repeat(6,1fr)}.stat .v{font-size:19px}}
+</style>
+</head>
+<body>
+
+<!-- ============ ÉCRAN CONNEXION ============ -->
+<section id="authView" class="auth hidden">
+  <div class="logo">🏠</div>
+  <h1>Gestion Locataires</h1>
+  <p class="c" id="authSub">Connectez-vous à votre espace</p>
+  <div class="card">
+    <div id="authMsg"></div>
+    <div id="fEmail"><label>E-mail</label><input id="aEmail" type="email" autocomplete="username"></div>
+    <div id="fPass"><label>Mot de passe</label><input id="aPass" type="password" autocomplete="current-password"></div>
+    <div id="fPass2" class="hidden"><label>Confirmer le mot de passe</label><input id="aPass2" type="password" autocomplete="new-password"></div>
+    <button class="btn" style="width:100%" id="authBtn">Se connecter</button>
+    <div style="display:flex;justify-content:space-between;margin-top:12px">
+      <button class="link" id="forgotLink">Mot de passe oublié ?</button>
+      <button class="link" id="signupLink">Créer un compte</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ APPLICATION ============ -->
+<section id="appView" class="hidden">
+  <header class="top">
+    <h1>🏠 Gestion Locataires</h1>
+    <select id="yearSel" aria-label="Année"></select>
+    <button class="iconbtn" id="settingsBtn" title="Paramètres">⚙︎</button>
+    <button class="iconbtn" id="logoutBtn" title="Se déconnecter">⎋</button>
+  </header>
+  <main>
+    <div class="stats" id="stats"></div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <b>Revenus encaissés par mois</b>
+        <span class="note" id="chartTotal"></span>
+      </div>
+      <div class="bars" id="bars"></div>
+      <div class="legend"><span><i style="background:var(--brand2)"></i>Déclaré</span><span><i style="background:var(--fam)"></i>Familial</span></div>
+    </div>
+
+    <div class="toolbar">
+      <div class="tabs" id="tabs">
+        <button data-f="all" class="on">Tous</button>
+        <button data-f="declare">Déclarés</button>
+        <button data-f="familial">Familial</button>
+      </div>
+      <input class="search" id="search" placeholder="Rechercher…">
+      <button class="btn" id="addBtn">+ Locataire</button>
+      <button class="btn sec" id="zipBtn" title="Une fiche PDF par locataire déclaré, dans un ZIP">⬇ Fiches PDF (tous)</button>
+    </div>
+
+    <div id="list"></div>
+    <p class="note" style="text-align:center;margin-top:18px">Touchez un mois pour enregistrer ou modifier un paiement.<br>Les locataires « Familial » n'apparaissent jamais dans les fiches PDF.</p>
+  </main>
+</section>
+
+<div id="modalRoot"></div>
+
+<script>
+/* =========================================================
+   CONFIGURATION — à remplir avec les clés du projet Supabase
+   ========================================================= */
+const SUPABASE_URL      = "https://gahzvwzltxnjnvjcylio.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_dKTYSFznEbKwN1DonEziLA_yCo6Ez4J";
+const ALLOW_SIGNUP      = true;   // mettre false une fois les comptes créés
+const IDLE_LOGOUT_MIN   = 30;     // déconnexion auto après inactivité
+
+/* ========================================================= */
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth:{ persistSession:true, autoRefreshToken:true, detectSessionInUrl:true }
+});
+const MOIS  = ["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
+const MOISC = ["Jan","Fév","Mar","Avr","Mai","Juin","Juil","Août","Sep","Oct","Nov","Déc"];
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = v => { const n = parseFloat(String(v ?? "").replace(",", ".")); return isFinite(n) ? n : 0; };
+const eur = n => { const v = Math.round(num(n)*100)/100; const [i,d] = Math.abs(v).toFixed(2).split(".");
+  return (v<0?"-":"") + i.replace(/\B(?=(\d{3})+(?!\d))/g," ") + "," + d + " €"; };
+const fdate = d => d ? d.split("-").reverse().join("/") : "";
+const today = () => { const t = new Date(); return t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0"); };
+
+let state = { user:null, year:new Date().getFullYear(), filter:"all", q:"", locs:[], pays:[], bailleur:{} };
+let authMode = "login";
+
+function toast(t){ const d=document.createElement("div"); d.className="toast"; d.textContent=t; document.body.appendChild(d); setTimeout(()=>d.remove(),2600); }
+
+/* ---------------- AUTH ---------------- */
+function setAuthMode(m){
+  authMode = m;
+  $("#authMsg").innerHTML = "";
+  $("#fPass").classList.toggle("hidden", m==="forgot");
+  $("#fPass2").classList.toggle("hidden", !(m==="signup" || m==="reset"));
+  $("#fEmail").classList.toggle("hidden", m==="reset");
+  $("#aPass").autocomplete = m==="login" ? "current-password" : "new-password";
+  $("#authBtn").textContent = {login:"Se connecter",signup:"Créer mon compte",forgot:"Envoyer le lien",reset:"Changer le mot de passe"}[m];
+  $("#authSub").textContent = {login:"Connectez-vous à votre espace",signup:"Nouveau compte",forgot:"Réinitialiser le mot de passe",reset:"Choisissez un nouveau mot de passe"}[m];
+  $("#signupLink").textContent = m==="login" ? "Créer un compte" : "← Retour connexion";
+  $("#signupLink").classList.toggle("hidden", m==="login" && !ALLOW_SIGNUP);
+  $("#forgotLink").classList.toggle("hidden", m!=="login");
+}
+function authMsg(t, type="err"){ $("#authMsg").innerHTML = `<div class="msg ${type}">${esc(t)}</div>`; }
+function strongEnough(p){ return p.length>=10 && /[A-Za-z]/.test(p) && /\d/.test(p); }
+
+$("#signupLink").onclick = () => setAuthMode(authMode==="login" ? "signup" : "login");
+$("#forgotLink").onclick = () => setAuthMode("forgot");
+$("#aPass").addEventListener("keydown", e => { if(e.key==="Enter") $("#authBtn").click(); });
+$("#authBtn").onclick = async () => {
+  const email = $("#aEmail").value.trim(), p = $("#aPass").value, p2 = $("#aPass2").value;
+  const btn = $("#authBtn"); btn.disabled = true;
+  try{
+    if(authMode==="login"){
+      const { error } = await sb.auth.signInWithPassword({ email, password:p });
+      if(error) authMsg("E-mail ou mot de passe incorrect.");
+    } else if(authMode==="signup"){
+      if(!ALLOW_SIGNUP) return authMsg("Les inscriptions sont fermées.");
+      if(!strongEnough(p)) return authMsg("Mot de passe : au moins 10 caractères, avec lettres et chiffres.");
+      if(p!==p2) return authMsg("Les deux mots de passe ne correspondent pas.");
+      const { data, error } = await sb.auth.signUp({ email, password:p, options:{ emailRedirectTo: location.origin+location.pathname } });
+      if(error) return authMsg(error.message);
+      if(!data.session){ setAuthMode("login"); authMsg("Compte créé. Confirmez votre adresse via l'e-mail reçu, puis connectez-vous.","info"); }
+    } else if(authMode==="forgot"){
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin+location.pathname });
+      if(error) return authMsg(error.message);
+      authMsg("Si un compte existe, un lien vous a été envoyé par e-mail.","info");
+    } else if(authMode==="reset"){
+      if(!strongEnough(p)) return authMsg("Mot de passe : au moins 10 caractères, avec lettres et chiffres.");
+      if(p!==p2) return authMsg("Les deux mots de passe ne correspondent pas.");
+      const { error } = await sb.auth.updateUser({ password:p });
+      if(error) return authMsg(error.message);
+      toast("Mot de passe modifié"); showApp();
+    }
+  } finally { btn.disabled = false; }
+};
+$("#logoutBtn").onclick = async () => { await sb.auth.signOut(); };
+
+sb.auth.onAuthStateChange((evt, session) => {
+  if(evt==="PASSWORD_RECOVERY"){ showAuth(); setAuthMode("reset"); return; }
+  state.user = session?.user || null;
+  if(state.user && authMode!=="reset") showApp(); else if(!state.user) showAuth();
+});
+
+function showAuth(){ $("#appView").classList.add("hidden"); $("#authView").classList.remove("hidden"); if(authMode==="reset") return; setAuthMode("login"); }
+let loaded = false;
+async function showApp(){
+  $("#authView").classList.add("hidden"); $("#appView").classList.remove("hidden");
+  if(!loaded){ loaded = true; await loadAll(); }
+}
+
+/* Déconnexion automatique après inactivité */
+let idleT; function bumpIdle(){ clearTimeout(idleT); idleT = setTimeout(async()=>{ if(state.user){ await sb.auth.signOut(); toast("Déconnecté pour inactivité"); } }, IDLE_LOGOUT_MIN*60000); }
+["click","keydown","touchstart","scroll"].forEach(e => addEventListener(e, bumpIdle, {passive:true})); bumpIdle();
+
+/* ---------------- DATA ---------------- */
+async function loadAll(){
+  const [l, b] = await Promise.all([
+    sb.from("locataires").select("*").order("nom"),
+    sb.from("bailleur").select("*").maybeSingle()
+  ]);
+  if(l.error){ toast("Erreur de chargement"); console.error(l.error); return; }
+  state.locs = l.data || []; sortLocs(); state.bailleur = b.data || {};
+  buildYears(); await loadPays();
+}
+async function loadPays(){
+  const { data, error } = await sb.from("paiements").select("*").eq("annee", state.year);
+  if(error){ toast("Erreur de chargement des paiements"); console.error(error); return; }
+  state.pays = data || []; render();
+}
+function buildYears(){
+  const ys = new Set([new Date().getFullYear(), new Date().getFullYear()+1, state.year]);
+  state.locs.forEach(l => { if(l.date_entree) ys.add(+l.date_entree.slice(0,4)); });
+  const min = Math.min(...ys), max = Math.max(...ys), sel = $("#yearSel"); sel.innerHTML = "";
+  for(let y=max; y>=min; y--) sel.add(new Option(y, y, false, y===state.year));
+}
+$("#yearSel").onchange = e => { state.year = +e.target.value; loadPays(); };
+
+/* ---------------- CALCULS ---------------- */
+const du = l => num(l.loyer_hc) + num(l.charges);
+function moisActif(l, y, m){
+  const start = `${y}-${String(m).padStart(2,"0")}-01`;
+  const end   = `${y}-${String(m).padStart(2,"0")}-${new Date(y,m,0).getDate()}`;
+  if(l.date_entree && l.date_entree > end) return false;
+  if(l.date_sortie && l.date_sortie < start) return false;
+  return true;
+}
+function payOf(lid, m){ return state.pays.find(p => p.locataire_id===lid && p.mois===m); }
+function statut(l, m){
+  const p = payOf(l.id, m), y = state.year, now = new Date();
+  const passe = y < now.getFullYear() || (y===now.getFullYear() && m <= now.getMonth()+1);
+  if(p && p.paye) return num(p.montant) + 0.001 >= du(l) || du(l)===0 ? "paid" : "part";
+  if(!moisActif(l, y, m)) return p ? "todo" : "none";
+  return passe ? "late" : "todo";
+}
+function totaux(l){
+  let enc=0, att=0, impayes=0, encHC=0, encCh=0;
+  for(let m=1;m<=12;m++){
+    const p = payOf(l.id,m), act = moisActif(l,state.year,m);
+    if(act) att += du(l);
+    if(p && p.paye){ const v=num(p.montant); enc+=v; const hc=Math.min(v,num(l.loyer_hc)); encHC+=hc; encCh+=v-hc; }
+    const s = statut(l,m);
+    if(s==="late") impayes += du(l);
+    if(s==="part") { const now=new Date(); if(state.year<now.getFullYear()||m<=now.getMonth()+1) impayes += du(l)-num(p.montant); }
+  }
+  return { enc, att, impayes, encHC, encCh };
+}
+
+/* ---------------- RENDU ---------------- */
+function render(){
+  let tD=0,tF=0,imp=0,att=0; const byM = Array.from({length:12},()=>({d:0,f:0}));
+  state.locs.forEach(l => {
+    const t = totaux(l); att+=t.att; imp+=t.impayes;
+    if(l.categorie==="familial") tF+=t.enc; else tD+=t.enc;
+    for(let m=1;m<=12;m++){ const p=payOf(l.id,m); if(p&&p.paye) byM[m-1][l.categorie==="familial"?"f":"d"] += num(p.montant); }
+  });
+  $("#stats").innerHTML = `
+    <div class="stat ok"><div class="l">Total encaissé ${state.year}</div><div class="v">${eur(tD+tF)}</div></div>
+    <div class="stat"><div class="l">Déclaré</div><div class="v">${eur(tD)}</div></div>
+    <div class="stat fam"><div class="l">Familial</div><div class="v">${eur(tF)}</div></div>
+    <div class="stat bad"><div class="l">Impayés à ce jour</div><div class="v">${eur(imp)}</div></div>
+    <div class="stat"><div class="l">Attendu sur l'année</div><div class="v">${eur(att)}</div></div>`;
+  const max = Math.max(1, ...byM.map(x=>x.d+x.f));
+  $("#bars").innerHTML = byM.map((x,i)=>`<div class="bar" title="${MOIS[i]} : ${eur(x.d+x.f)}">
+      <div class="stack" style="height:${Math.max(2,(x.d+x.f)/max*100)}%">
+        <div class="d" style="height:${(x.d+x.f)?x.d/(x.d+x.f)*100:0}%"></div><div class="f" style="height:${(x.d+x.f)?x.f/(x.d+x.f)*100:0}%"></div>
+      </div><small>${MOISC[i]}</small></div>`).join("");
+  $("#chartTotal").textContent = `Moyenne : ${eur((tD+tF)/12)} / mois`;
+
+  const q = state.q.toLowerCase();
+  const rows = state.locs.filter(l => (state.filter==="all" || l.categorie===state.filter) &&
+      (!q || [l.nom,l.prenom,l.logement_adresse,l.logement_numero,l.telephone].join(" ").toLowerCase().includes(q)));
+  if(!rows.length){ $("#list").innerHTML = `<div class="card empty">${state.locs.length? "Aucun locataire ne correspond." : "Aucun locataire pour l'instant.<br><br><button class='btn' onclick='editLoc()'>+ Ajouter le premier locataire</button>"}</div>`; return; }
+  $("#list").innerHTML = rows.map(l => {
+    const t = totaux(l), fam = l.categorie==="familial", parti = l.date_sortie && l.date_sortie < today();
+    return `<div class="tenant">
+      <div class="head">
+        <div>
+          <div class="name">${esc([l.prenom,l.nom].filter(Boolean).join(" "))}
+            <span class="tag ${fam?"f":"d"}">${fam?"FAMILIAL":"DÉCLARÉ"}</span>${parti?'<span class="tag x">PARTI</span>':""}</div>
+          <div class="sub">${esc(l.logement_adresse||"Logement non renseigné")}${l.logement_numero?" · Apt "+esc(l.logement_numero):""}${l.logement_type?" · "+esc(l.logement_type):""}</div>
+          <div class="sub">${eur(du(l))} / mois${num(l.charges)?` (dont ${eur(l.charges)} de charges)`:""}</div>
+        </div>
+        <div class="actions">
+          <button class="btn sec" onclick="editLoc('${l.id}')">Fiche</button>
+          ${fam ? "" : `<button class="btn sec" onclick="pdfOne('${l.id}')">PDF</button>`}
+        </div>
+      </div>
+      <div class="months">${Array.from({length:12},(_,i)=>{const m=i+1,s=statut(l,m),p=payOf(l.id,m);
+        return `<button class="m ${s}" ${s==="none"?"disabled":""} onclick="editPay('${l.id}',${m})">${MOISC[i]}<span>${s==="paid"?"✓":s==="part"?eur(p.montant).replace(",00",""):s==="late"?"dû":s==="none"?"–":"·"}</span></button>`}).join("")}</div>
+      <div class="tsum"><span>Encaissé : <b>${eur(t.enc)}</b></span><span>Attendu : <b>${eur(t.att)}</b></span>${t.impayes>0?`<span style="color:var(--bad)">Impayé : <b style="color:var(--bad)">${eur(t.impayes)}</b></span>`:""}</div>
+    </div>`;}).join("");
+}
+$("#tabs").onclick = e => { const b=e.target.closest("button"); if(!b) return; state.filter=b.dataset.f; [...$("#tabs").children].forEach(x=>x.classList.toggle("on",x===b)); render(); };
+$("#search").oninput = e => { state.q = e.target.value; render(); };
+$("#addBtn").onclick = () => editLoc();
+$("#settingsBtn").onclick = () => editSettings();
+$("#zipBtn").onclick = () => pdfAll();
+
+/* ---------------- MODALES ---------------- */
+function openModal(html){ $("#modalRoot").innerHTML = `<div class="overlay" id="ov"><div class="modal">${html}</div></div>`;
+  $("#ov").addEventListener("mousedown", e => { if(e.target.id==="ov") closeModal(); }); }
+function closeModal(){ $("#modalRoot").innerHTML = ""; }
+const v = id => $("#"+id).value.trim();
+const field = (id,lbl,val="",type="text",cls="") => `<div class="${cls}"><label for="${id}">${lbl}</label><input id="${id}" type="${type}" value="${esc(val)}" ${type==="number"?'step="0.01" inputmode="decimal"':""}></div>`;
+
+/* ---------- Pièce d'identité : compression + stockage privé ---------- */
+const BUCKET = "pieces-identite";
+function compressImage(file){
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const max = 1600, s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth*s); c.height = Math.round(img.naturalHeight*s);
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height);
+      URL.revokeObjectURL(url); c.toBlob(b => b ? res(b) : rej(new Error("conversion")), "image/jpeg", 0.85);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("Image illisible")); };
+    img.src = url;
+  });
+}
+async function signedUrl(path){ if(!path) return null; const { data } = await sb.storage.from(BUCKET).createSignedUrl(path, 600); return data?.signedUrl || null; }
+async function removeFiles(paths){ paths = paths.filter(Boolean); if(paths.length) await sb.storage.from(BUCKET).remove(paths); }
+
+function addresses(){ const m = new Map(); state.locs.forEach(l => { if(l.logement_adresse && !m.has(l.logement_adresse)) m.set(l.logement_adresse, l.logement_type||""); }); return [...m.entries()].sort((a,b)=>a[0].localeCompare(b[0],"fr")); }
+
+function editLoc(id){
+  const l = state.locs.find(x=>x.id===id) || { categorie:"declare" };
+  const adrs = addresses();
+  const sel = (id,opts,val) => `<select id="${id}">${opts.map(o=>`<option value="${esc(o)}" ${o===(val||"")?"selected":""}>${esc(o)||"— Choisir —"}</option>`).join("")}</select>`;
+  const yn = (name,val) => `<div class="catpick yn" id="${name}">
+      <label><input type="radio" name="${name}" value="1" ${val?"checked":""}>Oui</label>
+      <label><input type="radio" name="${name}" value="0" ${val===false?"checked":""}>Non</label></div>`;
+  const pending = { recto:null, verso:null, delRecto:false, delVerso:false };
+  openModal(`<h2>${id?"Fiche locataire":"Nouveau locataire"}</h2>
+    <div class="catpick" id="catpick" style="margin-bottom:12px">
+      <label data-c="declare"><input type="radio" name="cat" value="declare" ${l.categorie!=="familial"?"checked":""}>Déclaré<small>Inclus dans les PDF du comptable</small></label>
+      <label data-c="familial"><input type="radio" name="cat" value="familial" ${l.categorie==="familial"?"checked":""}>Familial<small>Compté dans vos revenus, jamais dans les PDF</small></label>
+    </div>
+    <fieldset><legend>Logement</legend><div class="grid">
+      <div class="full"><label>Adresse *</label>
+        <select id="f_adrsel">${adrs.length?`<option value="">— Choisir une adresse existante —</option>`:""}${adrs.map(([a])=>`<option ${a===l.logement_adresse?"selected":""}>${esc(a)}</option>`).join("")}<option value="__new" ${!adrs.length||(!l.logement_adresse&&!adrs.length)?"selected":""}>➕ Nouvelle adresse…</option></select>
+        <input id="f_adr" class="hidden" style="margin-top:6px" placeholder="N° et rue, code postal, ville" value="${esc(adrs.some(([a])=>a===l.logement_adresse)?"":l.logement_adresse)}">
+      </div>
+      <div><label>Type de bien *</label>${sel("f_type",["","Appartement","Maison","Studio","Chambre","Local commercial","Garage / parking","Autre"],l.logement_type)}</div>
+      ${field("f_num","N° d'appartement (optionnel)",l.logement_numero)}
+    </div></fieldset>
+    <fieldset><legend>Loyer</legend><div class="grid">
+      ${field("f_hc","Loyer hors charges (€) *",l.loyer_hc,"number")}${field("f_ch","Charges (€) *",l.charges,"number")}
+      ${field("f_in","Date d'entrée *",l.date_entree,"date")}${field("f_dep","Dépôt de garantie (€)",l.depot_garantie,"number")}
+      ${id?field("f_out","Date de sortie",l.date_sortie,"date"):""}
+    </div></fieldset>
+    <fieldset><legend>Locataire</legend><div class="grid">
+      ${field("f_nom","Nom *",l.nom)}${field("f_prenom","Prénom *",l.prenom)}
+      ${field("f_naiss","Date de naissance *",l.date_naissance,"date")}${field("f_tel","Téléphone *",l.telephone,"tel")}
+      ${field("f_rev","Revenu mensuel (€) *",l.revenu_mensuel,"number")}${field("f_mail","E-mail",l.email,"email")}
+    </div></fieldset>
+    <fieldset><legend>Garant *</legend>${yn("f_gar", id?!!l.garant:null)}
+      <div class="grid hidden" id="garBox" style="margin-top:8px">${field("f_garnom","Nom du garant",l.garant_nom)}${field("f_gartel","Téléphone du garant",l.garant_telephone,"tel")}</div>
+    </fieldset>
+    <fieldset><legend>Assurance habitation *</legend>${yn("f_ass", id?!!l.assurance:null)}
+      <div class="hidden" id="assBox" style="margin-top:8px">${field("f_assnom","Compagnie d'assurance *",l.assurance_nom)}</div>
+    </fieldset>
+    <fieldset><legend>Pièce d'identité</legend>
+      <div class="ids">
+        <div class="idslot" id="slot_recto"><div class="idprev" id="prev_recto">Recto</div>
+          <label class="btn sec">📷 Photo recto<input type="file" accept="image/*" id="file_recto" hidden></label>
+          <button class="link hidden" id="del_recto">Retirer</button></div>
+        <div class="idslot" id="slot_verso"><div class="idprev" id="prev_verso">Verso (optionnel)</div>
+          <label class="btn sec">📷 Photo verso<input type="file" accept="image/*" id="file_verso" hidden></label>
+          <button class="link hidden" id="del_verso">Retirer</button></div>
+      </div>
+      <p class="note" style="margin:6px 0 0">La photo est mise automatiquement à la même taille sur toutes les fiches PDF.</p>
+    </fieldset>
+    <fieldset><legend>Notes privées (jamais dans le PDF)</legend><textarea id="f_notes">${esc(l.notes)}</textarea></fieldset>
+    <div class="mfoot">
+      ${id?`<button class="btn danger left" onclick="delLoc('${id}')">Supprimer</button>`:""}
+      <button class="btn sec" onclick="closeModal()">Annuler</button>
+      <button class="btn" id="saveLoc">Enregistrer</button>
+    </div>`);
+
+  // Catégorie
+  const paint = () => document.querySelectorAll("#catpick label").forEach(lb => { lb.className = lb.querySelector("input").checked ? "on-"+lb.dataset.c[0] : ""; });
+  $("#catpick").onchange = paint; paint();
+  // Adresse existante / nouvelle
+  const adrSel = $("#f_adrsel"), adrIn = $("#f_adr");
+  const syncAdr = () => { const nw = adrSel.value==="__new"; adrIn.classList.toggle("hidden", !nw);
+    if(!nw && adrSel.value){ const t = adrs.find(([a])=>a===adrSel.value)?.[1]; if(t && !$("#f_type").value) $("#f_type").value = t; } };
+  if(!adrSel.value && l.logement_adresse) adrSel.value = "__new";
+  adrSel.onchange = () => { syncAdr(); if(adrSel.value==="__new") adrIn.focus(); }; syncAdr();
+  // Oui / Non
+  const ynVal = n => { const r = document.querySelector(`input[name=${n}]:checked`); return r ? r.value==="1" : null; };
+  const syncYN = () => { $("#garBox").classList.toggle("hidden", ynVal("f_gar")!==true); $("#assBox").classList.toggle("hidden", ynVal("f_ass")!==true);
+    document.querySelectorAll(".yn label").forEach(lb => lb.className = lb.querySelector("input").checked ? "on-d" : ""); };
+  document.querySelectorAll(".yn").forEach(e => e.onchange = syncYN); syncYN();
+  // Pièce d'identité
+  const showPrev = (side, src) => { const p = $("#prev_"+side); p.innerHTML = src ? `<img src="${src}" alt="">` : (side==="recto"?"Recto":"Verso (optionnel)"); $("#del_"+side).classList.toggle("hidden", !src); };
+  ["recto","verso"].forEach(side => {
+    const key = "piece_"+side;
+    if(l[key]) signedUrl(l[key]).then(u => { if(u && !pending[side]) showPrev(side, u); });
+    $("#file_"+side).onchange = async e => { const f = e.target.files[0]; if(!f) return;
+      try{ const b = await compressImage(f); pending[side] = b; pending["del"+side[0].toUpperCase()+side.slice(1)] = false; showPrev(side, URL.createObjectURL(b)); }
+      catch{ toast("Photo illisible, essayez une autre image"); } };
+    $("#del_"+side).onclick = () => { pending[side] = null; pending["del"+side[0].toUpperCase()+side.slice(1)] = true; showPrev(side, null); };
+  });
+
+  $("#saveLoc").onclick = async () => {
+    const adr = adrSel.value==="__new" ? adrIn.value.trim() : adrSel.value;
+    const gar = ynVal("f_gar"), ass = ynVal("f_ass");
+    const row = {
+      categorie: document.querySelector('input[name=cat]:checked').value,
+      logement_adresse:adr, logement_type:v("f_type")||null, logement_numero:v("f_num")||null,
+      loyer_hc:num(v("f_hc")), charges:num(v("f_ch")), date_entree:v("f_in")||null,
+      depot_garantie:v("f_dep")?num(v("f_dep")):null, date_sortie:id?(v("f_out")||null):null,
+      nom:v("f_nom"), prenom:v("f_prenom"), date_naissance:v("f_naiss")||null, telephone:v("f_tel"),
+      revenu_mensuel:v("f_rev")?num(v("f_rev")):null, email:v("f_mail")||null,
+      garant:!!gar, garant_nom:gar?(v("f_garnom")||null):null, garant_telephone:gar?(v("f_gartel")||null):null,
+      assurance:!!ass, assurance_nom:ass?(v("f_assnom")||null):null, notes:v("f_notes")||null
+    };
+    const manque = [];
+    if(!row.logement_adresse) manque.push("adresse"); if(!row.logement_type) manque.push("type de bien");
+    if(v("f_hc")==="") manque.push("loyer"); if(v("f_ch")==="") manque.push("charges (0 si aucune)");
+    if(!row.date_entree) manque.push("date d'entrée"); if(!row.nom) manque.push("nom"); if(!row.prenom) manque.push("prénom");
+    if(!row.date_naissance) manque.push("date de naissance"); if(!row.telephone) manque.push("téléphone");
+    if(row.revenu_mensuel===null) manque.push("revenu mensuel"); if(gar===null) manque.push("garant oui/non");
+    if(ass===null) manque.push("assurance oui/non"); else if(ass && !row.assurance_nom) manque.push("nom de l'assurance");
+    if(manque.length) return toast("À compléter : " + manque.join(", "));
+    const hasRecto = pending.recto || (l.piece_recto && !pending.delRecto);
+    if(!hasRecto && !confirm("Aucune pièce d'identité n'est ajoutée. Enregistrer quand même ?")) return;
+
+    const btn = $("#saveLoc"); btn.disabled = true; btn.textContent = "Enregistrement…";
+    try{
+      const q = id ? sb.from("locataires").update(row).eq("id",id).select().single() : sb.from("locataires").insert(row).select().single();
+      let { data, error } = await q;
+      if(error) throw error;
+      // Photos
+      const upd = {}, old = [];
+      for(const side of ["recto","verso"]){
+        const key = "piece_"+side, del = pending["del"+side[0].toUpperCase()+side.slice(1)];
+        if(pending[side]){
+          const path = `${state.user.id}/${data.id}/${side}-${Date.now()}.jpg`;
+          const up = await sb.storage.from(BUCKET).upload(path, pending[side], { contentType:"image/jpeg", upsert:false });
+          if(up.error) throw up.error;
+          if(data[key]) old.push(data[key]); upd[key] = path;
+        } else if(del && data[key]){ old.push(data[key]); upd[key] = null; }
+      }
+      if(Object.keys(upd).length){
+        const r = await sb.from("locataires").update(upd).eq("id", data.id).select().single();
+        if(r.error) throw r.error; data = r.data; await removeFiles(old);
+      }
+      if(id) state.locs = state.locs.map(x => x.id===id ? data : x); else state.locs.push(data);
+      sortLocs(); closeModal(); buildYears(); render(); toast("Fiche enregistrée");
+    } catch(err){ console.error(err); toast("Erreur : enregistrement impossible"); btn.disabled = false; btn.textContent = "Enregistrer"; }
+  };
+}
+function sortLocs(){ state.locs.sort((a,b)=> (a.logement_adresse||"").localeCompare(b.logement_adresse||"","fr") || (a.logement_numero||"").localeCompare(b.logement_numero||"","fr",{numeric:true}) || a.nom.localeCompare(b.nom,"fr")); }
+async function delLoc(id){
+  const l = state.locs.find(x=>x.id===id);
+  if(!confirm(`Supprimer définitivement ${l.prenom||""} ${l.nom}, sa pièce d'identité et tout son historique de paiements ?`)) return;
+  const { error } = await sb.from("locataires").delete().eq("id",id);
+  if(error) return toast("Erreur : suppression impossible");
+  await removeFiles([l.piece_recto, l.piece_verso]);
+  state.locs = state.locs.filter(x=>x.id!==id); state.pays = state.pays.filter(p=>p.locataire_id!==id);
+  closeModal(); render(); toast("Locataire supprimé");
+}
+
+function editPay(lid, m){
+  const l = state.locs.find(x=>x.id===lid), p = payOf(lid,m);
+  openModal(`<h2>${MOIS[m-1]} ${state.year}</h2>
+    <p class="note" style="margin-top:-6px">${esc([l.prenom,l.nom].filter(Boolean).join(" "))} · Dû : <b>${eur(du(l))}</b></p>
+    <div class="grid">
+      ${field("p_mt","Montant reçu (€)",p?p.montant:du(l),"number")}
+      ${field("p_dt","Date du paiement",p?.date_paiement||today(),"date")}
+      <div><label>Mode</label><select id="p_mode">${["Virement","Chèque","Espèces","Prélèvement","CAF / APL","Autre"].map(o=>`<option ${o===(p?.mode||"Virement")?"selected":""}>${o}</option>`).join("")}</select></div>
+      ${field("p_note","Note",p?.note)}
+    </div>
+    <div class="mfoot">
+      ${p?`<button class="btn danger left" id="pDel">Retirer le paiement</button>`:""}
+      <button class="btn sec" onclick="closeModal()">Annuler</button>
+      <button class="btn ok" id="pSave">✓ Marquer payé</button>
+    </div>`);
+  $("#pSave").onclick = async () => {
+    const row = { locataire_id:lid, annee:state.year, mois:m, montant:num(v("p_mt")), paye:true, date_paiement:v("p_dt")||null, mode:v("p_mode"), note:v("p_note")||null };
+    const { data, error } = await sb.from("paiements").upsert(row, { onConflict:"locataire_id,annee,mois" }).select().single();
+    if(error){ console.error(error); return toast("Erreur : paiement non enregistré"); }
+    state.pays = state.pays.filter(x=>!(x.locataire_id===lid&&x.mois===m)); state.pays.push(data);
+    closeModal(); render(); toast("Paiement enregistré");
+  };
+  if(p) $("#pDel").onclick = async () => {
+    const { error } = await sb.from("paiements").delete().eq("id",p.id);
+    if(error) return toast("Erreur");
+    state.pays = state.pays.filter(x=>x.id!==p.id); closeModal(); render(); toast("Paiement retiré");
+  };
+}
+
+function editSettings(){
+  const b = state.bailleur;
+  openModal(`<h2>Paramètres</h2>
+    <fieldset><legend>Bailleur (affiché sur les PDF)</legend><div class="grid">
+      ${field("b_nom","Nom du propriétaire",b.nom,"text","full")}
+      ${field("b_adr","Adresse",b.adresse,"text","full")}
+      ${field("b_tel","Téléphone",b.telephone,"tel")}${field("b_mail","E-mail",b.email,"email")}
+    </div></fieldset>
+    <fieldset><legend>Sécurité</legend>
+      <p class="note" style="margin:0 0 8px">Connecté : <b>${esc(state.user?.email)}</b></p>
+      <div class="grid">${field("s_p1","Nouveau mot de passe","","password")}${field("s_p2","Confirmer","","password")}</div>
+      <button class="btn sec" style="margin-top:8px" id="chgPass">Changer le mot de passe</button>
+    </fieldset>
+    <div class="mfoot"><button class="btn sec" onclick="closeModal()">Fermer</button><button class="btn" id="saveB">Enregistrer</button></div>`);
+  $("#saveB").onclick = async () => {
+    const row = { nom:v("b_nom")||null, adresse:v("b_adr")||null, telephone:v("b_tel")||null, email:v("b_mail")||null, owner_id:state.user.id };
+    const { data, error } = await sb.from("bailleur").upsert(row).select().single();
+    if(error){ console.error(error); return toast("Erreur"); }
+    state.bailleur = data; closeModal(); toast("Paramètres enregistrés");
+  };
+  $("#chgPass").onclick = async () => {
+    const p=v("s_p1"); if(!strongEnough(p)) return toast("10 caractères minimum, lettres et chiffres");
+    if(p!==v("s_p2")) return toast("Les mots de passe ne correspondent pas");
+    const { error } = await sb.auth.updateUser({ password:p }); toast(error ? "Erreur : "+error.message : "Mot de passe modifié");
+  };
+}
+
+/* ---------------- PDF ---------------- */
+async function loadImg(path){
+  if(!path) return null;
+  const { data, error } = await sb.storage.from(BUCKET).download(path);
+  if(error || !data) return null;
+  const url = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(data); });
+  const dim = await new Promise(r => { const i = new Image(); i.onload = () => r({ w:i.naturalWidth, h:i.naturalHeight }); i.onerror = () => r(null); i.src = url; });
+  return dim ? { url, ...dim } : null;
+}
+function buildPdf(l, ids){
+  const { jsPDF } = window.jspdf; const doc = new jsPDF({ unit:"mm", format:"a4" });
+  const W = 210, M = 16, b = state.bailleur;
+  const navy=[31,58,95], grey=[107,118,134], ink=[27,36,48];
+  // En-tête
+  doc.setFillColor(...navy); doc.rect(0,0,W,30,"F");
+  doc.setTextColor(255); doc.setFont("helvetica","bold"); doc.setFontSize(18);
+  doc.text("Fiche locataire", M, 14);
+  doc.setFont("helvetica","normal"); doc.setFontSize(11);
+  doc.text([l.prenom, l.nom].filter(Boolean).join(" "), M, 22);
+  doc.setFontSize(9);
+  [b.nom, b.adresse, [b.telephone,b.email].filter(Boolean).join(" - ")].filter(Boolean).forEach((s,i)=>doc.text(s, W-M, 11+i*5, {align:"right"}));
+
+  let y = 40;
+  const section = t => { doc.setFont("helvetica","bold"); doc.setFontSize(11); doc.setTextColor(...navy); doc.text(t.toUpperCase(), M, y);
+    doc.setDrawColor(...navy); doc.setLineWidth(.4); doc.line(M, y+1.6, W-M, y+1.6); y += 7; };
+  const kv = pairs => { pairs = pairs.filter(p => p[1]!==null && p[1]!==undefined && p[1]!==""); doc.setFontSize(10); const colW=(W-2*M)/2;
+    for(let i=0;i<pairs.length;i+=2){ let lines=1; [pairs[i],pairs[i+1]].forEach((p,j)=>{ if(!p) return; const x=M+j*colW;
+        doc.setFont("helvetica","normal"); doc.setTextColor(...grey); doc.text(p[0], x, y);
+        doc.setFont("helvetica","bold"); doc.setTextColor(...ink); const t=doc.splitTextToSize(String(p[1]), colW-40);
+        doc.text(t, x+38, y); lines=Math.max(lines,t.length); });
+      y += 6.5 + (lines-1)*4.3; } y += 3; };
+
+  section("Locataire");
+  kv([["Nom", l.nom], ["Prénom", l.prenom], ["Date de naissance", fdate(l.date_naissance)], ["Téléphone", l.telephone],
+      ["Revenu mensuel", l.revenu_mensuel!==null ? eur(l.revenu_mensuel) : ""], ["E-mail", l.email]]);
+  section("Logement");
+  kv([["Adresse", l.logement_adresse], ["Type de bien", l.logement_type], ["N° d'appartement", l.logement_numero]]);
+  section("Bail");
+  kv([["Date d'entrée", fdate(l.date_entree)], ["Date de sortie", fdate(l.date_sortie)],
+      ["Loyer hors charges", eur(l.loyer_hc)], ["Charges", eur(l.charges)],
+      ["Total mensuel", eur(du(l))], ["Dépôt de garantie", l.depot_garantie!==null ? eur(l.depot_garantie) : ""]]);
+  section("Garant et assurance");
+  kv([["Garant", l.garant ? "Oui" : "Non"], ["Assurance habitation", l.assurance ? "Oui" : "Non"],
+      ["Nom du garant", l.garant ? l.garant_nom : ""], ["Compagnie", l.assurance ? l.assurance_nom : ""],
+      ["Tél. du garant", l.garant ? l.garant_telephone : ""]]);
+
+  // Pièce d'identité : toujours au même endroit, cadre de taille fixe
+  const imgs = ids.filter(Boolean);
+  const top = Math.max(y + 2, 168);
+  y = top; section("Pièce d'identité");
+  const areaH = 280 - y, gap = 6;
+  const boxes = imgs.length === 2
+    ? [{x:M, w:(W-2*M-gap)/2}, {x:M+(W-2*M+gap)/2, w:(W-2*M-gap)/2}]
+    : [{x:M, w:W-2*M}];
+  const boxH = Math.min(areaH, imgs.length === 2 ? 62 : 92);
+  boxes.forEach((bx, i) => {
+    doc.setFillColor(247,249,251); doc.setDrawColor(226,231,238); doc.setLineWidth(.3);
+    doc.roundedRect(bx.x, y, bx.w, boxH, 2, 2, "FD");
+    const im = imgs[i];
+    if(!im){ doc.setFontSize(10); doc.setTextColor(...grey); doc.setFont("helvetica","normal"); doc.text("Pièce d'identité non fournie", bx.x+bx.w/2, y+boxH/2, {align:"center"}); return; }
+    const pad = 3, mw = bx.w-2*pad, mh = boxH-2*pad, s = Math.min(mw/im.w, mh/im.h), w = im.w*s, h = im.h*s;
+    doc.addImage(im.url, "JPEG", bx.x+pad+(mw-w)/2, y+pad+(mh-h)/2, w, h, undefined, "MEDIUM");
+  });
+
+  const n = doc.getNumberOfPages();
+  for(let i=1;i<=n;i++){ doc.setPage(i); doc.setFontSize(8); doc.setTextColor(...grey); doc.setFont("helvetica","normal");
+    doc.text(`Document généré le ${fdate(today())}`, M, 289); doc.text(`Page ${i} / ${n}`, W-M, 289, {align:"right"}); }
+  return doc;
+}
+async function makePdf(l){ const ids = await Promise.all([loadImg(l.piece_recto), loadImg(l.piece_verso)]); return buildPdf(l, ids); }
+const fileName = l => `Fiche ${[l.nom,l.prenom].filter(Boolean).join(" ")}${l.logement_numero?" - Apt "+l.logement_numero:""}`.normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^\w\- ]+/g,"").trim()+".pdf";
+async function pdfOne(id){
+  const l = state.locs.find(x=>x.id===id); if(!l || l.categorie==="familial") return;
+  toast("Création du PDF…"); (await makePdf(l)).save(fileName(l));
+}
+async function pdfAll(){
+  const list = state.locs.filter(l => l.categorie!=="familial" && !(l.date_sortie && l.date_sortie < today()));
+  if(!list.length) return toast("Aucun locataire déclaré en cours");
+  if(list.length===1) return pdfOne(list[0].id);
+  toast(`Création de ${list.length} PDF…`);
+  const zip = new JSZip();
+  for(const l of list) zip.file(fileName(l), (await makePdf(l)).output("arraybuffer"));
+  const blob = await zip.generateAsync({ type:"blob" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `Fiches locataires ${fdate(today()).replace(/\//g,"-")}.zip`; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+  toast(`${list.length} fiches exportées`);
+}
+
+/* Démarrage */
+(async () => { const { data } = await sb.auth.getSession(); if(!data.session) showAuth(); })();
+</script>
+</body>
+</html>
