@@ -351,7 +351,7 @@ function render(){
         <div>
           <div class="name">${esc([l.prenom,l.nom].filter(Boolean).join(" "))}
             <span class="tag ${fam?"f":"d"}">${fam?"FAMILIAL":"DÉCLARÉ"}</span>${parti?'<span class="tag x">PARTI</span>':""}</div>
-          <div class="sub">${esc(l.logement_adresse||"Logement non renseigné")}${l.logement_numero?" · Apt "+esc(l.logement_numero):""}${l.logement_type?" · "+esc(l.logement_type):""}${l.meuble?" meublé":""}</div>
+          <div class="sub">${esc(l.logement_adresse||"Logement non renseigné")}${l.logement_numero?" · Apt "+esc(l.logement_numero):""}${l.logement_type?" · "+esc(l.logement_type):""}${l.meuble?" meublé":""}${l.logement_surface?" · "+String(+l.logement_surface).replace(".",",")+" m²":""}</div>
           <div class="sub">${eur(du(l))} / mois${num(l.charges)?` (dont ${eur(l.charges)} de charges)`:""}</div>
         </div>
         <div class="actions">
@@ -418,6 +418,7 @@ function editLoc(id){
       </div>
       <div><label>Type de bien *</label>${sel("f_type",["","Appartement","Maison","Studio","Chambre","Local commercial","Garage / parking","Autre"],l.logement_type)}</div>
       ${field("f_num","N° d'appartement (optionnel)",l.logement_numero)}
+      ${field("f_surf","Superficie (m²) *",l.logement_surface,"number")}
       <div class="full"><label>Meublé *</label>${yn("f_meu", id ? l.meuble : null)}</div>
     </div></fieldset>
     <fieldset><legend>Loyer</legend><div class="grid">
@@ -489,7 +490,7 @@ function editLoc(id){
     const duree = $("#f_duree").value==="Autre" ? v("f_duree_autre") : $("#f_duree").value;
     const row = {
       categorie: document.querySelector('input[name=cat]:checked').value,
-      logement_adresse:adr, logement_type:v("f_type")||null, logement_numero:v("f_num")||null, meuble:meu, duree_bail:duree||null,
+      logement_adresse:adr, logement_type:v("f_type")||null, logement_numero:v("f_num")||null, logement_surface:v("f_surf")?num(v("f_surf")):null, meuble:meu, duree_bail:duree||null,
       loyer_hc:num(v("f_hc")), charges:num(v("f_ch")), date_entree:v("f_in")||null,
       depot_garantie:v("f_dep")?num(v("f_dep")):null, date_sortie:id?(v("f_out")||null):null,
       nom:v("f_nom"), prenom:v("f_prenom"), date_naissance:v("f_naiss")||null, telephone:v("f_tel"),
@@ -498,7 +499,7 @@ function editLoc(id){
       assurance:!!ass, assurance_nom:ass?(v("f_assnom")||null):null, notes:v("f_notes")||null
     };
     const manque = [];
-    if(!row.logement_adresse) manque.push("adresse"); if(!row.logement_type) manque.push("type de bien");
+    if(!row.logement_adresse) manque.push("adresse"); if(!row.logement_type) manque.push("type de bien"); if(!row.logement_surface) manque.push("superficie");
     if(meu===null) manque.push("meublé oui/non"); if(!row.duree_bail) manque.push("durée du bail"); if(v("f_dep")==="") manque.push("caution");
     if(v("f_hc")==="") manque.push("loyer"); if(v("f_ch")==="") manque.push("charges (0 si aucune)");
     if(!row.date_entree) manque.push("date d'entrée"); if(!row.nom) manque.push("nom"); if(!row.prenom) manque.push("prénom");
@@ -655,13 +656,14 @@ function buildPdf(l, ids){
   section(2, "Logement", [
     [L("Adresse"), { content:D(l.logement_adresse), colSpan:3 }],
     [L("Type de bien"), D(l.logement_type), L("N° d'appartement"), D(l.logement_numero)],
-    [L("Meublé"), ON(l.meuble), L("Durée du bail"), D(l.duree_bail)]
+    [L("Superficie"), l.logement_surface ? String(+l.logement_surface).replace(".",",")+" m²" : "—", L("Meublé"), ON(l.meuble)]
   ]);
   const bailRows = [
-    [L("Date d'entrée"), D(fdate(l.date_entree)), L("Caution"), l.depot_garantie!==null && l.depot_garantie!==undefined ? eur(l.depot_garantie) : "—"],
+    [L("Date d'entrée"), D(fdate(l.date_entree)), L("Durée du bail"), D(l.duree_bail)],
     [L("Loyer hors charges"), eur(l.loyer_hc), L("Charges"), eur(l.charges)],
-    [L("Loyer total / mois"), { content:eur(du(l)), styles:{ fontStyle:"bold" } }, L("Date de sortie"), D(fdate(l.date_sortie))]
+    [L("Loyer total / mois"), { content:eur(du(l)), styles:{ fontStyle:"bold" } }, L("Caution"), l.depot_garantie!==null && l.depot_garantie!==undefined ? eur(l.depot_garantie) : "—"],
   ];
+  if(l.date_sortie) bailRows.push([L("Date de sortie"), D(fdate(l.date_sortie)), L(""), ""]);
   section(3, "Bail et loyer", bailRows);
   section(4, "Garant et assurance", [
     [L("Garant"), ON(l.garant), L("Nom du garant"), l.garant ? D(l.garant_nom) : "—"],
@@ -671,7 +673,7 @@ function buildPdf(l, ids){
 
   // ---- 5. Pièce d'identité : cadre de taille fixe, toujours en bas ----
   const imgs = ids.filter(Boolean);
-  const boxH = imgs.length === 2 ? 60 : 78;
+  const boxH = Math.max(56, Math.min(imgs.length === 2 ? 60 : 78, 281 - 9 - y));
   let top = Math.max(y, 281 - boxH - 9);
   if(top + 9 + boxH > 282){ doc.addPage(); top = 20; }
   doc.setFillColor(0); doc.rect(M, top, CW, 7.6, "F");
