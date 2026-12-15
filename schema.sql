@@ -121,3 +121,34 @@ create policy pieces_update on storage.objects for update to authenticated
   using (bucket_id = 'pieces-identite' and (storage.foldername(name))[1] = (select auth.uid())::text);
 create policy pieces_delete on storage.objects for delete to authenticated
   using (bucket_id = 'pieces-identite' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- ---------- Comptes autorisés (l'admin décide qui peut s'inscrire) ----------
+create table if not exists public.comptes_autorises (
+  email text primary key check (email = lower(email)),
+  ajoute_le timestamptz not null default now()
+);
+alter table public.comptes_autorises enable row level security;
+revoke all on public.comptes_autorises from anon;
+grant select, insert, delete on public.comptes_autorises to authenticated;
+create or replace function public.est_admin() returns boolean language sql stable set search_path = '' as $$
+  select lower(coalesce((select auth.jwt()) ->> 'email', '')) = 'skhiri.mounir@hotmail.com' $$;
+create policy autorises_admin on public.comptes_autorises for all to authenticated
+  using ((select public.est_admin())) with check ((select public.est_admin()));
+create or replace function public.verifier_inscription() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if lower(new.email) = 'skhiri.mounir@hotmail.com'
+     or exists (select 1 from public.comptes_autorises a where a.email = lower(new.email)) then return new; end if;
+  raise exception 'INSCRIPTION_NON_AUTORISEE';
+end; $$;
+revoke all on function public.verifier_inscription() from public, anon, authenticated;
+create trigger verifier_inscription before insert on auth.users for each row execute function public.verifier_inscription();
+create or replace function public.admin_comptes() returns table(email text, ajoute_le timestamptz, compte_cree boolean)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.est_admin() then raise exception 'Accès refusé'; end if;
+  return query select a.email, a.ajoute_le, exists(select 1 from auth.users u where lower(u.email) = a.email)
+    from public.comptes_autorises a order by a.ajoute_le;
+end; $$;
+revoke all on function public.admin_comptes() from public, anon;
+grant execute on function public.admin_comptes() to authenticated;

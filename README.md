@@ -12,9 +12,8 @@ Appli web privée pour gérer les fiches locataires, le suivi des loyers et l'ex
 2. Dans `index.html`, remplir `SUPABASE_URL` et `SUPABASE_ANON_KEY` (Project Settings → API).
 3. Supabase → Authentication → URL Configuration : mettre l'adresse GitHub Pages dans « Site URL » et « Redirect URLs ».
 4. Publier le dossier sur GitHub Pages.
-5. Créer les comptes, puis fermer les inscriptions :
-   - `ALLOW_SIGNUP = false` dans `index.html`
-   - Supabase → Authentication → Sign In / Providers → désactiver « Allow new users to sign up ».
+5. Comptes : seul l'admin (skhiri.mounir@hotmail.com) décide qui peut s'inscrire, dans ⚙︎ Paramètres → Comptes autorisés.
+   Toute autre adresse est refusée par la base de données elle-même.
 
 ## Sécurité
 - Connexion e-mail + mot de passe (8 caractères minimum, lettres + chiffres).
