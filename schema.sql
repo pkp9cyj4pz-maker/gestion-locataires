@@ -44,6 +44,8 @@ create table if not exists public.locataires (
   piece_verso      text,
   notes            text,
   brouillon        boolean not null default false,
+  archive          boolean not null default false,
+  archive_le       date,
   created_at       timestamptz not null default now(),
   updated_at       timestamptz not null default now()
 );
