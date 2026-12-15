@@ -211,7 +211,7 @@ function setAuthMode(m){
   $("#forgotLink").classList.toggle("hidden", m!=="login");
 }
 function authMsg(t, type="err"){ $("#authMsg").innerHTML = `<div class="msg ${type}">${esc(t)}</div>`; }
-function strongEnough(p){ return p.length>=10 && /[A-Za-z]/.test(p) && /\d/.test(p); }
+function strongEnough(p){ return p.length>=8 && /[A-Za-z]/.test(p) && /\d/.test(p); }
 
 $("#signupLink").onclick = () => setAuthMode(authMode==="login" ? "signup" : "login");
 $("#forgotLink").onclick = () => setAuthMode("forgot");
@@ -225,7 +225,7 @@ $("#authBtn").onclick = async () => {
       if(error) authMsg("E-mail ou mot de passe incorrect.");
     } else if(authMode==="signup"){
       if(!ALLOW_SIGNUP) return authMsg("Les inscriptions sont fermées.");
-      if(!strongEnough(p)) return authMsg("Mot de passe : au moins 10 caractères, avec lettres et chiffres.");
+      if(!strongEnough(p)) return authMsg("Mot de passe : au moins 8 caractères, avec lettres et chiffres.");
       if(p!==p2) return authMsg("Les deux mots de passe ne correspondent pas.");
       const { data, error } = await sb.auth.signUp({ email, password:p, options:{ emailRedirectTo: location.origin+location.pathname } });
       if(error) return authMsg(error.message);
@@ -235,7 +235,7 @@ $("#authBtn").onclick = async () => {
       if(error) return authMsg(error.message);
       authMsg("Si un compte existe, un lien vous a été envoyé par e-mail.","info");
     } else if(authMode==="reset"){
-      if(!strongEnough(p)) return authMsg("Mot de passe : au moins 10 caractères, avec lettres et chiffres.");
+      if(!strongEnough(p)) return authMsg("Mot de passe : au moins 8 caractères, avec lettres et chiffres.");
       if(p!==p2) return authMsg("Les deux mots de passe ne correspondent pas.");
       const { error } = await sb.auth.updateUser({ password:p });
       if(error) return authMsg(error.message);
@@ -590,7 +590,7 @@ function editSettings(){
     state.bailleur = data; closeModal(); toast("Paramètres enregistrés");
   };
   $("#chgPass").onclick = async () => {
-    const p=v("s_p1"); if(!strongEnough(p)) return toast("10 caractères minimum, lettres et chiffres");
+    const p=v("s_p1"); if(!strongEnough(p)) return toast("8 caractères minimum, lettres et chiffres");
     if(p!==v("s_p2")) return toast("Les mots de passe ne correspondent pas");
     const { error } = await sb.auth.updateUser({ password:p }); toast(error ? "Erreur : "+error.message : "Mot de passe modifié");
   };

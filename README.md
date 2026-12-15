@@ -17,7 +17,7 @@ Appli web privée pour gérer les fiches locataires, le suivi des loyers et l'ex
    - Supabase → Authentication → Sign In / Providers → désactiver « Allow new users to sign up ».
 
 ## Sécurité
-- Connexion e-mail + mot de passe (10 caractères minimum, lettres + chiffres).
+- Connexion e-mail + mot de passe (8 caractères minimum, lettres + chiffres).
 - Row Level Security : chaque compte ne voit que ses propres données ; rien n'est lisible sans être connecté.
 - Session conservée : on reste connecté jusqu'à « Se déconnecter » (réglable avec IDLE_LOGOUT_MIN).
 - Page non indexée par les moteurs de recherche.
