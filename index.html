@@ -141,7 +141,6 @@ legend{font-size:12px;font-weight:700;color:var(--brand);padding:0 6px}
     <h1>🏠 Gestion Locataires</h1>
     <select id="yearSel" aria-label="Année"></select>
     <button class="iconbtn" id="settingsBtn" title="Paramètres">⚙︎</button>
-    <button class="iconbtn" id="logoutBtn" title="Se déconnecter">⎋</button>
   </header>
   <main>
     <div class="stats" id="stats"></div>
@@ -248,7 +247,7 @@ $("#authBtn").onclick = async () => {
     }
   } finally { btn.disabled = false; }
 };
-$("#logoutBtn").onclick = async () => { await sb.auth.signOut(); };
+
 
 sb.auth.onAuthStateChange((evt, session) => {
   if(evt==="PASSWORD_RECOVERY"){ showAuth(); setAuthMode("reset"); return; }
@@ -587,6 +586,7 @@ function editSettings(){
       <p class="note" style="margin:0 0 8px">Connecté : <b>${esc(state.user?.email)}</b></p>
       <div class="grid">${field("s_p1","Nouveau mot de passe","","password")}${field("s_p2","Confirmer","","password")}</div>
       <button class="btn sec" style="margin-top:8px" id="chgPass">Changer le mot de passe</button>
+      <button class="btn danger" style="margin-top:8px" id="logoutBtn">Se déconnecter</button>
     </fieldset>
     <div class="mfoot"><button class="btn sec" onclick="closeModal()">Fermer</button><button class="btn" id="saveB">Enregistrer</button></div>`);
   $("#saveB").onclick = async () => {
@@ -595,6 +595,7 @@ function editSettings(){
     if(error){ console.error(error); return toast("Erreur"); }
     state.bailleur = data; closeModal(); toast("Paramètres enregistrés");
   };
+  $("#logoutBtn").onclick = async () => { closeModal(); await sb.auth.signOut(); };
   $("#chgPass").onclick = async () => {
     const p=v("s_p1"); if(!strongEnough(p)) return toast("8 caractères minimum, lettres et chiffres");
     if(p!==v("s_p2")) return toast("Les mots de passe ne correspondent pas");
