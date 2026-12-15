@@ -19,7 +19,7 @@ Appli web privée pour gérer les fiches locataires, le suivi des loyers et l'ex
 ## Sécurité
 - Connexion e-mail + mot de passe (10 caractères minimum, lettres + chiffres).
 - Row Level Security : chaque compte ne voit que ses propres données ; rien n'est lisible sans être connecté.
-- Déconnexion automatique après 30 min d'inactivité.
+- Session conservée : on reste connecté jusqu'à « Se déconnecter » (réglable avec IDLE_LOGOUT_MIN).
 - Page non indexée par les moteurs de recherche.
 
 ## Catégories

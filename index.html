@@ -172,7 +172,7 @@ legend{font-size:12px;font-weight:700;color:var(--brand);padding:0 6px}
 const SUPABASE_URL      = "https://gahzvwzltxnjnvjcylio.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_dKTYSFznEbKwN1DonEziLA_yCo6Ez4J";
 const ALLOW_SIGNUP      = true;   // mettre false une fois les comptes créés
-const IDLE_LOGOUT_MIN   = 30;     // déconnexion auto après inactivité
+const IDLE_LOGOUT_MIN   = 0;      // 0 = rester connecté (sinon déconnexion après X min d'inactivité)
 
 /* ========================================================= */
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -256,7 +256,7 @@ async function showApp(){
 }
 
 /* Déconnexion automatique après inactivité */
-let idleT; function bumpIdle(){ clearTimeout(idleT); idleT = setTimeout(async()=>{ if(state.user){ await sb.auth.signOut(); toast("Déconnecté pour inactivité"); } }, IDLE_LOGOUT_MIN*60000); }
+let idleT; function bumpIdle(){ clearTimeout(idleT); if(!IDLE_LOGOUT_MIN) return; idleT = setTimeout(async()=>{ if(state.user){ await sb.auth.signOut(); toast("Déconnecté pour inactivité"); } }, IDLE_LOGOUT_MIN*60000); }
 ["click","keydown","touchstart","scroll"].forEach(e => addEventListener(e, bumpIdle, {passive:true})); bumpIdle();
 
 /* ---------------- DATA ---------------- */
