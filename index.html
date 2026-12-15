@@ -65,7 +65,7 @@ main{max-width:1050px;margin:0 auto;padding:16px}
 .tenant .sub{color:var(--muted);font-size:13px}
 .tenant .actions{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
 .tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;margin-left:6px;vertical-align:2px}
-.tag.d{background:#e6eef8;color:var(--brand2)} .tag.f{background:var(--fambg);color:var(--fam)} .tag.x{background:#eee;color:#777}
+.tag.d{background:#e6eef8;color:var(--brand2)} .tag.f{background:var(--fambg);color:var(--fam)} .tag.x{background:#eee;color:#777} .tag.b{background:var(--warnbg);color:var(--warn)}
 .months{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;margin-top:12px}
 .m{border:0;border-radius:8px;padding:6px 0;font-size:11px;font-weight:700;cursor:pointer;text-align:center;background:#f0f2f5;color:#9aa3ae}
 .m.paid{background:var(--okbg);color:var(--ok)} .m.part{background:var(--warnbg);color:var(--warn)}
@@ -107,6 +107,8 @@ legend{font-size:12px;font-weight:700;color:var(--brand);padding:0 6px}
 .msg.err{background:var(--badbg);color:var(--bad)} .msg.info{background:var(--okbg);color:var(--ok)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1b2430;color:#fff;padding:10px 16px;border-radius:12px;z-index:99;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.2)}
 .note{font-size:12px;color:var(--muted)}
+.pdfbox{width:100%;min-height:200px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#f7f9fb;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.pdfbox canvas{width:100%;height:auto;display:block;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12)}
 .ids{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .idslot{display:flex;flex-direction:column;gap:6px;align-items:stretch;text-align:center}
 .idprev{aspect-ratio:1.586;border:1px dashed #cfd6df;border-radius:10px;background:#f7f9fb;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px;overflow:hidden}
@@ -159,6 +161,7 @@ legend{font-size:12px;font-weight:700;color:var(--brand);padding:0 6px}
         <button data-f="all" class="on">Tous</button>
         <button data-f="declare">Déclarés</button>
         <button data-f="familial">Familial</button>
+        <button data-f="brouillon">Brouillons</button>
       </div>
       <input class="search" id="search" placeholder="Rechercher…">
       <button class="btn" id="addBtn">+ Locataire</button>
@@ -343,7 +346,7 @@ function render(){
   $("#chartTotal").textContent = `Moyenne : ${eur((tD+tF)/12)} / mois`;
 
   const q = state.q.toLowerCase();
-  const rows = state.locs.filter(l => (state.filter==="all" || l.categorie===state.filter) &&
+  const rows = state.locs.filter(l => (state.filter==="all" || (state.filter==="brouillon" ? l.brouillon : l.categorie===state.filter)) &&
       (!q || [l.nom,l.prenom,l.logement_adresse,l.logement_numero,l.telephone].join(" ").toLowerCase().includes(q)));
   if(!rows.length){ $("#list").innerHTML = `<div class="card empty">${state.locs.length? "Aucun locataire ne correspond." : "Aucun locataire pour l'instant.<br><br><button class='btn' onclick='editLoc()'>+ Ajouter le premier locataire</button>"}</div>`; return; }
   $("#list").innerHTML = rows.map(l => {
@@ -351,14 +354,17 @@ function render(){
     return `<div class="tenant">
       <div class="head">
         <div>
-          <div class="name">${esc([l.prenom,l.nom].filter(Boolean).join(" "))}
-            <span class="tag ${fam?"f":"d"}">${fam?"FAMILIAL":"DÉCLARÉ"}</span>${parti?'<span class="tag x">PARTI</span>':""}</div>
+          <div class="name">${esc([l.prenom,l.nom].filter(Boolean).join(" ")||"Sans nom")}
+            <span class="tag ${fam?"f":"d"}">${fam?"FAMILIAL":"DÉCLARÉ"}</span>${l.brouillon?'<span class="tag b">BROUILLON</span>':""}${parti?'<span class="tag x">PARTI</span>':""}</div>
           <div class="sub">${esc(l.logement_adresse||"Logement non renseigné")}${l.logement_numero?" · Apt "+esc(l.logement_numero):""}${l.logement_type?" · "+esc(l.logement_type):""}${l.meuble?" meublé":""}${l.logement_surface?" · "+String(+l.logement_surface).replace(".",",")+" m²":""}</div>
+          ${l.brouillon?`<div class="sub" style="color:var(--warn)">À compléter : ${esc(manquants(l).join(", "))}</div>`:""}
           <div class="sub">${eur(du(l))} / mois${num(l.charges)?` (dont ${eur(l.charges)} de charges)`:""}</div>
         </div>
         <div class="actions">
-          <button class="btn sec" onclick="editLoc('${l.id}')">Fiche</button>
-          ${fam ? "" : `<button class="btn sec" onclick="pdfOne('${l.id}')">PDF</button>`}
+          <button class="btn sec" onclick="editLoc('${l.id}')">${l.brouillon?"Compléter":"Fiche"}</button>
+          <button class="btn sec" onclick="pdfPreview('${l.id}')">Aperçu</button>
+          ${fam || l.brouillon ? "" : `<button class="btn sec" onclick="pdfOne('${l.id}')">PDF</button>`}
+          <button class="btn danger" title="Supprimer" onclick="delLoc('${l.id}')">🗑</button>
         </div>
       </div>
       <div class="months">${Array.from({length:12},(_,i)=>{const m=i+1,s=statut(l,m),p=payOf(l.id,m);
@@ -398,6 +404,20 @@ function compressImage(file){
 async function signedUrl(path){ if(!path) return null; const { data } = await sb.storage.from(BUCKET).createSignedUrl(path, 600); return data?.signedUrl || null; }
 async function removeFiles(paths){ paths = paths.filter(Boolean); if(paths.length) await sb.storage.from(BUCKET).remove(paths); }
 
+function manquants(l){
+  const m = [];
+  if(!l.logement_adresse) m.push("adresse"); if(!l.logement_type) m.push("type de bien"); if(!l.logement_surface) m.push("superficie");
+  if(l.meuble===null || l.meuble===undefined) m.push("meublé"); if(!l.duree_bail) m.push("durée du bail");
+  if(l.depot_garantie===null || l.depot_garantie===undefined) m.push("caution");
+  if(l.loyer_hc===null || l.loyer_hc===undefined) m.push("loyer"); if(l.charges===null || l.charges===undefined) m.push("charges (0 si aucune)");
+  if(!l.date_entree) m.push("date d'entrée"); if(!l.nom) m.push("nom"); if(!l.prenom) m.push("prénom");
+  if(!l.date_naissance) m.push("date de naissance"); if(!l.telephone) m.push("téléphone");
+  if(l.revenu_mensuel===null || l.revenu_mensuel===undefined) m.push("revenu mensuel");
+  if(l.garant===null || l.garant===undefined) m.push("garant"); if(l.assurance===null || l.assurance===undefined) m.push("assurance");
+  else if(l.assurance && !l.assurance_nom) m.push("nom de l'assurance");
+  if(!l.piece_recto) m.push("pièce d'identité");
+  return m;
+}
 function addresses(){ const m = new Map(); state.locs.forEach(l => { if(l.logement_adresse && !m.has(l.logement_adresse)) m.set(l.logement_adresse, l.logement_type||""); }); return [...m.entries()].sort((a,b)=>a[0].localeCompare(b[0],"fr")); }
 
 function editLoc(id){
@@ -421,7 +441,7 @@ function editLoc(id){
       <div><label>Type de bien *</label>${sel("f_type",["","Appartement","Maison","Studio","Chambre","Local commercial","Garage / parking","Autre"],l.logement_type)}</div>
       ${field("f_num","N° d'appartement (optionnel)",l.logement_numero)}
       ${field("f_surf","Superficie (m²) *",l.logement_surface,"number")}
-      <div class="full"><label>Meublé *</label>${yn("f_meu", id ? l.meuble : null)}</div>
+      <div class="full"><label>Meublé *</label>${yn("f_meu", l.meuble ?? null)}</div>
     </div></fieldset>
     <fieldset><legend>Loyer</legend><div class="grid">
       ${field("f_hc","Loyer hors charges (€) *",l.loyer_hc,"number")}${field("f_ch","Charges (€) *",l.charges,"number")}
@@ -435,10 +455,10 @@ function editLoc(id){
       ${field("f_naiss","Date de naissance *",l.date_naissance,"date")}${field("f_tel","Téléphone *",l.telephone,"tel")}
       ${field("f_rev","Revenu mensuel (€) *",l.revenu_mensuel,"number")}${field("f_mail","E-mail",l.email,"email")}
     </div></fieldset>
-    <fieldset><legend>Garant *</legend>${yn("f_gar", id?!!l.garant:null)}
+    <fieldset><legend>Garant *</legend>${yn("f_gar", l.garant ?? null)}
       <div class="grid hidden" id="garBox" style="margin-top:8px">${field("f_garnom","Nom du garant",l.garant_nom)}${field("f_gartel","Téléphone du garant",l.garant_telephone,"tel")}</div>
     </fieldset>
-    <fieldset><legend>Assurance habitation *</legend>${yn("f_ass", id?!!l.assurance:null)}
+    <fieldset><legend>Assurance habitation *</legend>${yn("f_ass", l.assurance ?? null)}
       <div class="hidden" id="assBox" style="margin-top:8px">${field("f_assnom","Compagnie d'assurance *",l.assurance_nom)}</div>
     </fieldset>
     <fieldset><legend>Pièce d'identité</legend>
@@ -457,7 +477,8 @@ function editLoc(id){
       ${id?`<button class="btn danger left" onclick="delLoc('${id}')">Supprimer</button>`:""}
       <button class="btn sec" onclick="closeModal()">Annuler</button>
       <button class="btn" id="saveLoc">Enregistrer</button>
-    </div>`);
+    </div>
+    <p class="note" style="text-align:right;margin:6px 0 0">Une fiche incomplète est enregistrée en brouillon.</p>`);
 
   // Catégorie
   const paint = () => document.querySelectorAll("#catpick label").forEach(lb => { lb.className = lb.querySelector("input").checked ? "on-"+lb.dataset.c[0] : ""; });
@@ -493,24 +514,17 @@ function editLoc(id){
     const row = {
       categorie: document.querySelector('input[name=cat]:checked').value,
       logement_adresse:adr, logement_type:v("f_type")||null, logement_numero:v("f_num")||null, logement_surface:v("f_surf")?num(v("f_surf")):null, meuble:meu, duree_bail:duree||null,
-      loyer_hc:num(v("f_hc")), charges:num(v("f_ch")), date_entree:v("f_in")||null,
+      loyer_hc:v("f_hc")===""?null:num(v("f_hc")), charges:v("f_ch")===""?null:num(v("f_ch")), date_entree:v("f_in")||null,
       depot_garantie:v("f_dep")?num(v("f_dep")):null, date_sortie:id?(v("f_out")||null):null,
-      nom:v("f_nom"), prenom:v("f_prenom"), date_naissance:v("f_naiss")||null, telephone:v("f_tel"),
+      nom:v("f_nom"), prenom:v("f_prenom")||null, date_naissance:v("f_naiss")||null, telephone:v("f_tel"),
       revenu_mensuel:v("f_rev")?num(v("f_rev")):null, email:v("f_mail")||null,
-      garant:!!gar, garant_nom:gar?(v("f_garnom")||null):null, garant_telephone:gar?(v("f_gartel")||null):null,
-      assurance:!!ass, assurance_nom:ass?(v("f_assnom")||null):null, notes:v("f_notes")||null
+      garant:gar, garant_nom:gar?(v("f_garnom")||null):null, garant_telephone:gar?(v("f_gartel")||null):null,
+      assurance:ass, assurance_nom:ass?(v("f_assnom")||null):null, notes:v("f_notes")||null
     };
-    const manque = [];
-    if(!row.logement_adresse) manque.push("adresse"); if(!row.logement_type) manque.push("type de bien"); if(!row.logement_surface) manque.push("superficie");
-    if(meu===null) manque.push("meublé oui/non"); if(!row.duree_bail) manque.push("durée du bail"); if(v("f_dep")==="") manque.push("caution");
-    if(v("f_hc")==="") manque.push("loyer"); if(v("f_ch")==="") manque.push("charges (0 si aucune)");
-    if(!row.date_entree) manque.push("date d'entrée"); if(!row.nom) manque.push("nom"); if(!row.prenom) manque.push("prénom");
-    if(!row.date_naissance) manque.push("date de naissance"); if(!row.telephone) manque.push("téléphone");
-    if(row.revenu_mensuel===null) manque.push("revenu mensuel"); if(gar===null) manque.push("garant oui/non");
-    if(ass===null) manque.push("assurance oui/non"); else if(ass && !row.assurance_nom) manque.push("nom de l'assurance");
-    if(manque.length) return toast("À compléter : " + manque.join(", "));
+    if(!row.nom && !row.prenom && !row.logement_adresse) return toast("Indiquez au moins un nom ou une adresse");
     const hasRecto = pending.recto || (l.piece_recto && !pending.delRecto);
-    if(!hasRecto && !confirm("Aucune pièce d'identité n'est ajoutée. Enregistrer quand même ?")) return;
+    const manque = manquants({ ...row, piece_recto: hasRecto ? "x" : null });
+    row.brouillon = manque.length > 0;
 
     const btn = $("#saveLoc"); btn.disabled = true; btn.textContent = "Enregistrement…";
     try{
@@ -533,14 +547,15 @@ function editLoc(id){
         if(r.error) throw r.error; data = r.data; await removeFiles(old);
       }
       if(id) state.locs = state.locs.map(x => x.id===id ? data : x); else state.locs.push(data);
-      sortLocs(); closeModal(); buildYears(); render(); toast("Fiche enregistrée");
+      sortLocs(); closeModal(); buildYears(); render();
+      toast(data.brouillon ? "Enregistré en brouillon — il manque : " + manque.join(", ") : "Fiche complète enregistrée");
     } catch(err){ console.error(err); toast("Erreur : enregistrement impossible"); btn.disabled = false; btn.textContent = "Enregistrer"; }
   };
 }
-function sortLocs(){ state.locs.sort((a,b)=> (a.logement_adresse||"").localeCompare(b.logement_adresse||"","fr") || (a.logement_numero||"").localeCompare(b.logement_numero||"","fr",{numeric:true}) || a.nom.localeCompare(b.nom,"fr")); }
+function sortLocs(){ state.locs.sort((a,b)=> (a.logement_adresse||"").localeCompare(b.logement_adresse||"","fr") || (a.logement_numero||"").localeCompare(b.logement_numero||"","fr",{numeric:true}) || (a.nom||"").localeCompare(b.nom||"","fr")); }
 async function delLoc(id){
   const l = state.locs.find(x=>x.id===id);
-  if(!confirm(`Supprimer définitivement ${l.prenom||""} ${l.nom}, sa pièce d'identité et tout son historique de paiements ?`)) return;
+  if(!confirm(`Supprimer définitivement ${[l.prenom,l.nom].filter(Boolean).join(" ")||"ce locataire"}, sa pièce d'identité et tout son historique de paiements ?`)) return;
   const { error } = await sb.from("locataires").delete().eq("id",id);
   if(error) return toast("Erreur : suppression impossible");
   await removeFiles([l.piece_recto, l.piece_verso]);
@@ -729,10 +744,42 @@ async function makePdf(l){ const ids = await Promise.all([loadImg(l.piece_recto)
 const fileName = l => `Fiche ${[l.nom,l.prenom].filter(Boolean).join(" ")}${l.logement_numero?" - Apt "+l.logement_numero:""}`.normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^\w\- ]+/g,"").trim()+".pdf";
 async function pdfOne(id){
   const l = state.locs.find(x=>x.id===id); if(!l || l.categorie==="familial") return;
+  if(l.brouillon) return toast("Complétez la fiche avant de créer le PDF");
   toast("Création du PDF…"); (await makePdf(l)).save(fileName(l));
 }
+let _pdfjs;
+function loadPdfJs(){
+  if(_pdfjs) return _pdfjs;
+  _pdfjs = new Promise((res, rej) => { const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js";
+    s.onload = () => { const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js"; res(lib); };
+    s.onerror = () => { _pdfjs = null; rej(new Error("pdf.js")); }; document.head.appendChild(s); });
+  return _pdfjs;
+}
+async function pdfPreview(id){
+  const l = state.locs.find(x=>x.id===id); if(!l) return;
+  openModal(`<h2>Aperçu de la fiche</h2><div class="pdfbox" id="pdfBox"><span class="note">Création de l'aperçu…</span></div>
+    ${l.brouillon?`<p class="note" style="color:var(--warn)">Brouillon — il manque : ${esc(manquants(l).join(", "))}</p>`:""}
+    ${l.categorie==="familial"?`<p class="note">Locataire familial : cette fiche n'est jamais incluse dans l'export comptable.</p>`:""}
+    <div class="mfoot"><button class="btn sec" onclick="closeModal()">Fermer</button>
+      ${l.categorie!=="familial" && !l.brouillon ? `<button class="btn" onclick="pdfOne('${l.id}')">⬇ Télécharger le PDF</button>`:""}</div>`);
+  try{
+    const doc = await makePdf(l);
+    // Aperçu dessiné en image à partir du vrai PDF (fiable sur iPhone et Android)
+    const pdfjs = await loadPdfJs();
+    const pdf = await pdfjs.getDocument({ data: doc.output("arraybuffer") }).promise;
+    const box = $("#pdfBox"); if(!box) return; box.innerHTML = "";
+    for(let n=1; n<=pdf.numPages; n++){
+      const page = await pdf.getPage(n), w = box.clientWidth || 340;
+      const vp1 = page.getViewport({ scale:1 }), scale = (w * Math.min(2.5, devicePixelRatio||1)) / vp1.width, vp = page.getViewport({ scale });
+      const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height;
+      await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+      box.appendChild(c);
+    }
+  } catch(e){ console.error(e); const box=$("#pdfBox"); if(box) box.innerHTML = '<span class="note">Aperçu impossible</span>'; }
+}
 async function pdfAll(){
-  const list = state.locs.filter(l => l.categorie!=="familial" && !(l.date_sortie && l.date_sortie < today()));
+  const list = state.locs.filter(l => l.categorie!=="familial" && !l.brouillon && !(l.date_sortie && l.date_sortie < today()));
   if(!list.length) return toast("Aucun locataire déclaré en cours");
   if(list.length===1) return pdfOne(list[0].id);
   toast(`Création de ${list.length} PDF…`);
