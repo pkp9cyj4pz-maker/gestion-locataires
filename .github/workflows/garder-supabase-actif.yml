@@ -1,0 +1,39 @@
+# Garde la base Supabase éveillée : la formule gratuite met le projet en pause
+# après 7 jours sans activité. Ce script la consulte une fois par jour.
+name: Garder Supabase actif
+
+on:
+  schedule:
+    - cron: "17 6 * * *"   # tous les jours vers 7 h (heure de Paris)
+  workflow_dispatch:        # bouton « Run workflow » pour lancer à la main
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Consulter la base
+        run: |
+          code=$(curl -s -o /tmp/r.txt -w "%{http_code}" -X POST \
+            "https://gahzvwzltxnjnvjcylio.supabase.co/rest/v1/rpc/ping" \
+            -H "apikey: sb_publishable_dKTYSFznEbKwN1DonEziLA_yCo6Ez4J" \
+            -H "Content-Type: application/json" -d "{}")
+          echo "Réponse $code : $(cat /tmp/r.txt)"
+          test "$code" = "200"
+
+      # GitHub coupe les tâches planifiées d'un dépôt public sans activité depuis 60 jours :
+      # le 1er de chaque mois, on met à jour un petit fichier pour garder le dépôt actif.
+      - name: Garder le dépôt actif (1 fois par mois)
+        if: github.event_name == 'schedule'
+        run: |
+          if [ "$(date -u +%d)" = "01" ]; then
+            git clone --depth 1 "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" repo
+            cd repo
+            date -u +"%Y-%m-%d" > .derniere-activite
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add .derniere-activite
+            git commit -m "Activité mensuelle automatique" && git push
+          fi

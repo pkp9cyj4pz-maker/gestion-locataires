@@ -155,3 +155,8 @@ begin
 end; $$;
 revoke all on function public.admin_comptes() from public, anon;
 grant execute on function public.admin_comptes() to authenticated;
+
+-- ---------- Ping quotidien (évite la mise en pause du projet gratuit) ----------
+create or replace function public.ping() returns timestamptz
+language sql stable set search_path = '' as $$ select now() $$;
+grant execute on function public.ping() to anon, authenticated;
