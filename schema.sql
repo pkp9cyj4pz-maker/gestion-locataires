@@ -27,6 +27,8 @@ create table if not exists public.locataires (
   logement_adresse text not null,
   logement_numero  text,
   logement_type    text,
+  meuble           boolean,
+  duree_bail       text,
   date_entree      date,
   date_sortie      date,
   loyer_hc         numeric(10,2) not null default 0,

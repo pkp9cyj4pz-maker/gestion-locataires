@@ -344,7 +344,7 @@ function render(){
         <div>
           <div class="name">${esc([l.prenom,l.nom].filter(Boolean).join(" "))}
             <span class="tag ${fam?"f":"d"}">${fam?"FAMILIAL":"DÉCLARÉ"}</span>${parti?'<span class="tag x">PARTI</span>':""}</div>
-          <div class="sub">${esc(l.logement_adresse||"Logement non renseigné")}${l.logement_numero?" · Apt "+esc(l.logement_numero):""}${l.logement_type?" · "+esc(l.logement_type):""}</div>
+          <div class="sub">${esc(l.logement_adresse||"Logement non renseigné")}${l.logement_numero?" · Apt "+esc(l.logement_numero):""}${l.logement_type?" · "+esc(l.logement_type):""}${l.meuble?" meublé":""}</div>
           <div class="sub">${eur(du(l))} / mois${num(l.charges)?` (dont ${eur(l.charges)} de charges)`:""}</div>
         </div>
         <div class="actions">
@@ -410,10 +410,13 @@ function editLoc(id){
       </div>
       <div><label>Type de bien *</label>${sel("f_type",["","Appartement","Maison","Studio","Chambre","Local commercial","Garage / parking","Autre"],l.logement_type)}</div>
       ${field("f_num","N° d'appartement (optionnel)",l.logement_numero)}
+      <div class="full"><label>Meublé *</label>${yn("f_meu", id ? l.meuble : null)}</div>
     </div></fieldset>
     <fieldset><legend>Loyer</legend><div class="grid">
       ${field("f_hc","Loyer hors charges (€) *",l.loyer_hc,"number")}${field("f_ch","Charges (€) *",l.charges,"number")}
-      ${field("f_in","Date d'entrée *",l.date_entree,"date")}${field("f_dep","Dépôt de garantie (€)",l.depot_garantie,"number")}
+      ${field("f_in","Date d'entrée *",l.date_entree,"date")}${field("f_dep","Caution / dépôt de garantie (€) *",l.depot_garantie,"number")}
+      <div><label>Durée du bail *</label><select id="f_duree">${["","1 an","3 ans","6 ans","9 mois (étudiant)","1 à 10 mois (bail mobilité)","Autre"].map(o=>`<option value="${o}" ${o===(l.duree_bail||"")?"selected":""}>${o||"— Choisir —"}</option>`).join("")}${l.duree_bail&&!["1 an","3 ans","6 ans","9 mois (étudiant)","1 à 10 mois (bail mobilité)","Autre"].includes(l.duree_bail)?`<option selected>${esc(l.duree_bail)}</option>`:""}</select>
+        <input id="f_duree_autre" class="hidden" style="margin-top:6px" placeholder="Précisez la durée"></div>
       ${id?field("f_out","Date de sortie",l.date_sortie,"date"):""}
     </div></fieldset>
     <fieldset><legend>Locataire</legend><div class="grid">
@@ -459,6 +462,8 @@ function editLoc(id){
   const syncYN = () => { $("#garBox").classList.toggle("hidden", ynVal("f_gar")!==true); $("#assBox").classList.toggle("hidden", ynVal("f_ass")!==true);
     document.querySelectorAll(".yn label").forEach(lb => lb.className = lb.querySelector("input").checked ? "on-d" : ""); };
   document.querySelectorAll(".yn").forEach(e => e.onchange = syncYN); syncYN();
+  $("#f_meu").addEventListener("change", () => { if(!$("#f_duree").value) $("#f_duree").value = ynVal("f_meu") ? "1 an" : "3 ans"; });
+  $("#f_duree").onchange = () => { const a = $("#f_duree").value==="Autre"; $("#f_duree_autre").classList.toggle("hidden", !a); if(a) $("#f_duree_autre").focus(); };
   // Pièce d'identité
   const showPrev = (side, src) => { const p = $("#prev_"+side); p.innerHTML = src ? `<img src="${src}" alt="">` : (side==="recto"?"Recto":"Verso (optionnel)"); $("#del_"+side).classList.toggle("hidden", !src); };
   ["recto","verso"].forEach(side => {
@@ -472,10 +477,11 @@ function editLoc(id){
 
   $("#saveLoc").onclick = async () => {
     const adr = adrSel.value==="__new" ? adrIn.value.trim() : adrSel.value;
-    const gar = ynVal("f_gar"), ass = ynVal("f_ass");
+    const gar = ynVal("f_gar"), ass = ynVal("f_ass"), meu = ynVal("f_meu");
+    const duree = $("#f_duree").value==="Autre" ? v("f_duree_autre") : $("#f_duree").value;
     const row = {
       categorie: document.querySelector('input[name=cat]:checked').value,
-      logement_adresse:adr, logement_type:v("f_type")||null, logement_numero:v("f_num")||null,
+      logement_adresse:adr, logement_type:v("f_type")||null, logement_numero:v("f_num")||null, meuble:meu, duree_bail:duree||null,
       loyer_hc:num(v("f_hc")), charges:num(v("f_ch")), date_entree:v("f_in")||null,
       depot_garantie:v("f_dep")?num(v("f_dep")):null, date_sortie:id?(v("f_out")||null):null,
       nom:v("f_nom"), prenom:v("f_prenom"), date_naissance:v("f_naiss")||null, telephone:v("f_tel"),
@@ -485,6 +491,7 @@ function editLoc(id){
     };
     const manque = [];
     if(!row.logement_adresse) manque.push("adresse"); if(!row.logement_type) manque.push("type de bien");
+    if(meu===null) manque.push("meublé oui/non"); if(!row.duree_bail) manque.push("durée du bail"); if(v("f_dep")==="") manque.push("caution");
     if(v("f_hc")==="") manque.push("loyer"); if(v("f_ch")==="") manque.push("charges (0 si aucune)");
     if(!row.date_entree) manque.push("date d'entrée"); if(!row.nom) manque.push("nom"); if(!row.prenom) manque.push("prénom");
     if(!row.date_naissance) manque.push("date de naissance"); if(!row.telephone) manque.push("téléphone");
@@ -592,67 +599,88 @@ async function loadImg(path){
   const { data, error } = await sb.storage.from(BUCKET).download(path);
   if(error || !data) return null;
   const url = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(data); });
-  const dim = await new Promise(r => { const i = new Image(); i.onload = () => r({ w:i.naturalWidth, h:i.naturalHeight }); i.onerror = () => r(null); i.src = url; });
-  return dim ? { url, ...dim } : null;
+  return await new Promise(r => { const i = new Image();
+    i.onload = () => { const c = document.createElement("canvas"); c.width = i.naturalWidth; c.height = i.naturalHeight;
+      const g = c.getContext("2d"); g.filter = "grayscale(1)"; g.drawImage(i,0,0);
+      const d = g.getImageData(0,0,c.width,c.height), px = d.data;   // repli si filter non géré
+      for(let k=0;k<px.length;k+=4){ const y = .299*px[k]+.587*px[k+1]+.114*px[k+2]; px[k]=px[k+1]=px[k+2]=y; }
+      g.putImageData(d,0,0); r({ url:c.toDataURL("image/jpeg",.85), w:c.width, h:c.height }); };
+    i.onerror = () => r(null); i.src = url; });
 }
 function buildPdf(l, ids){
   const { jsPDF } = window.jspdf; const doc = new jsPDF({ unit:"mm", format:"a4" });
-  const W = 210, M = 16, b = state.bailleur;
-  const navy=[31,58,95], grey=[107,118,134], ink=[27,36,48];
-  // En-tête
-  doc.setFillColor(...navy); doc.rect(0,0,W,30,"F");
-  doc.setTextColor(255); doc.setFont("helvetica","bold"); doc.setFontSize(18);
-  doc.text("Fiche locataire", M, 14);
+  const W = 210, M = 15, b = state.bailleur, CW = W - 2*M;
+  const D = x => (x===null || x===undefined || x==="") ? "—" : String(x);
+  const ON = x => x===true ? "Oui" : x===false ? "Non" : "—";
+
+  // ---- En-tête (noir et blanc) ----
+  doc.setTextColor(0); doc.setFont("helvetica","bold"); doc.setFontSize(20);
+  doc.text("FICHE LOCATAIRE", M, 18);
   doc.setFont("helvetica","normal"); doc.setFontSize(11);
-  doc.text([l.prenom, l.nom].filter(Boolean).join(" "), M, 22);
-  doc.setFontSize(9);
-  [b.nom, b.adresse, [b.telephone,b.email].filter(Boolean).join(" - ")].filter(Boolean).forEach((s,i)=>doc.text(s, W-M, 11+i*5, {align:"right"}));
+  doc.text([l.prenom, l.nom].filter(Boolean).join(" ").toUpperCase(), M, 25);
+  doc.setFontSize(9); doc.setTextColor(70);
+  doc.text(doc.splitTextToSize(D(l.logement_adresse) + (l.logement_numero ? " - Appartement " + l.logement_numero : ""), 105), M, 30.5);
+  const bl = [b.nom ? "Bailleur : " + b.nom : null, b.adresse, [b.telephone,b.email].filter(Boolean).join(" - ")].filter(Boolean);
+  bl.forEach((s,i)=>doc.text(s, W-M, 14+i*4.6, {align:"right"}));
+  doc.setDrawColor(0); doc.setLineWidth(.7); doc.line(M, 36, W-M, 36);
 
-  let y = 40;
-  const section = t => { doc.setFont("helvetica","bold"); doc.setFontSize(11); doc.setTextColor(...navy); doc.text(t.toUpperCase(), M, y);
-    doc.setDrawColor(...navy); doc.setLineWidth(.4); doc.line(M, y+1.6, W-M, y+1.6); y += 7; };
-  const kv = pairs => { pairs = pairs.filter(p => p[1]!==null && p[1]!==undefined && p[1]!==""); doc.setFontSize(10); const colW=(W-2*M)/2;
-    for(let i=0;i<pairs.length;i+=2){ let lines=1; [pairs[i],pairs[i+1]].forEach((p,j)=>{ if(!p) return; const x=M+j*colW;
-        doc.setFont("helvetica","normal"); doc.setTextColor(...grey); doc.text(p[0], x, y);
-        doc.setFont("helvetica","bold"); doc.setTextColor(...ink); const t=doc.splitTextToSize(String(p[1]), colW-40);
-        doc.text(t, x+38, y); lines=Math.max(lines,t.length); });
-      y += 6.5 + (lines-1)*4.3; } y += 3; };
+  // ---- Sections en tableaux, champs toujours au même endroit ----
+  let y = 42;
+  const L = t => ({ content:t, styles:{ fontStyle:"bold", fillColor:[238,238,238] } });
+  const section = (num, title, rows) => {
+    doc.autoTable({
+      startY:y, margin:{left:M,right:M}, theme:"grid",
+      head:[[{ content:`${num}.  ${title.toUpperCase()}`, colSpan:4, styles:{ fillColor:[0,0,0], textColor:255, fontStyle:"bold", fontSize:10, cellPadding:{top:2.2,bottom:2.2,left:3,right:3} } }]],
+      body:rows,
+      styles:{ font:"helvetica", fontSize:9.5, textColor:0, lineColor:0, lineWidth:.2, cellPadding:{top:1.9,bottom:1.9,left:3,right:3}, valign:"middle" },
+      columnStyles:{ 0:{cellWidth:40}, 1:{cellWidth:CW/2-40}, 2:{cellWidth:40}, 3:{cellWidth:CW/2-40} }
+    });
+    y = doc.lastAutoTable.finalY + 5;
+  };
+  section(1, "Locataire", [
+    [L("Nom"), D(l.nom), L("Prénom"), D(l.prenom)],
+    [L("Date de naissance"), D(fdate(l.date_naissance)), L("Téléphone"), D(l.telephone)],
+    [L("Revenu mensuel"), l.revenu_mensuel!==null && l.revenu_mensuel!==undefined ? eur(l.revenu_mensuel) : "—", L("E-mail"), D(l.email)]
+  ]);
+  section(2, "Logement", [
+    [L("Adresse"), { content:D(l.logement_adresse), colSpan:3 }],
+    [L("Type de bien"), D(l.logement_type), L("N° d'appartement"), D(l.logement_numero)],
+    [L("Meublé"), ON(l.meuble), L("Durée du bail"), D(l.duree_bail)]
+  ]);
+  const bailRows = [
+    [L("Date d'entrée"), D(fdate(l.date_entree)), L("Caution"), l.depot_garantie!==null && l.depot_garantie!==undefined ? eur(l.depot_garantie) : "—"],
+    [L("Loyer hors charges"), eur(l.loyer_hc), L("Charges"), eur(l.charges)],
+    [L("Loyer total / mois"), { content:eur(du(l)), styles:{ fontStyle:"bold" } }, L("Date de sortie"), D(fdate(l.date_sortie))]
+  ];
+  section(3, "Bail et loyer", bailRows);
+  section(4, "Garant et assurance", [
+    [L("Garant"), ON(l.garant), L("Nom du garant"), l.garant ? D(l.garant_nom) : "—"],
+    [L("Tél. du garant"), l.garant ? D(l.garant_telephone) : "—", L(""), ""],
+    [L("Assurance habitation"), ON(l.assurance), L("Compagnie"), l.assurance ? D(l.assurance_nom) : "—"]
+  ]);
 
-  section("Locataire");
-  kv([["Nom", l.nom], ["Prénom", l.prenom], ["Date de naissance", fdate(l.date_naissance)], ["Téléphone", l.telephone],
-      ["Revenu mensuel", l.revenu_mensuel!==null ? eur(l.revenu_mensuel) : ""], ["E-mail", l.email]]);
-  section("Logement");
-  kv([["Adresse", l.logement_adresse], ["Type de bien", l.logement_type], ["N° d'appartement", l.logement_numero]]);
-  section("Bail");
-  kv([["Date d'entrée", fdate(l.date_entree)], ["Date de sortie", fdate(l.date_sortie)],
-      ["Loyer hors charges", eur(l.loyer_hc)], ["Charges", eur(l.charges)],
-      ["Total mensuel", eur(du(l))], ["Dépôt de garantie", l.depot_garantie!==null ? eur(l.depot_garantie) : ""]]);
-  section("Garant et assurance");
-  kv([["Garant", l.garant ? "Oui" : "Non"], ["Assurance habitation", l.assurance ? "Oui" : "Non"],
-      ["Nom du garant", l.garant ? l.garant_nom : ""], ["Compagnie", l.assurance ? l.assurance_nom : ""],
-      ["Tél. du garant", l.garant ? l.garant_telephone : ""]]);
-
-  // Pièce d'identité : toujours au même endroit, cadre de taille fixe
+  // ---- 5. Pièce d'identité : cadre de taille fixe, toujours en bas ----
   const imgs = ids.filter(Boolean);
-  const top = Math.max(y + 2, 168);
-  y = top; section("Pièce d'identité");
-  const areaH = 280 - y, gap = 6;
-  const boxes = imgs.length === 2
-    ? [{x:M, w:(W-2*M-gap)/2}, {x:M+(W-2*M+gap)/2, w:(W-2*M-gap)/2}]
-    : [{x:M, w:W-2*M}];
-  const boxH = Math.min(areaH, imgs.length === 2 ? 62 : 92);
-  boxes.forEach((bx, i) => {
-    doc.setFillColor(247,249,251); doc.setDrawColor(226,231,238); doc.setLineWidth(.3);
-    doc.roundedRect(bx.x, y, bx.w, boxH, 2, 2, "FD");
+  const boxH = imgs.length === 2 ? 60 : 78;
+  let top = Math.max(y, 281 - boxH - 9);
+  if(top + 9 + boxH > 282){ doc.addPage(); top = 20; }
+  doc.setFillColor(0); doc.rect(M, top, CW, 7.6, "F");
+  doc.setTextColor(255); doc.setFont("helvetica","bold"); doc.setFontSize(10);
+  doc.text("5.  PIÈCE D'IDENTITÉ", M+3, top+5.2);
+  const by = top + 9, gap = 5;
+  const boxes = imgs.length === 2 ? [{x:M, w:(CW-gap)/2}, {x:M+(CW+gap)/2, w:(CW-gap)/2}] : [{x:M, w:CW}];
+  boxes.forEach((bx,i) => {
+    doc.setDrawColor(0); doc.setLineWidth(.2); doc.rect(bx.x, by, bx.w, boxH);
     const im = imgs[i];
-    if(!im){ doc.setFontSize(10); doc.setTextColor(...grey); doc.setFont("helvetica","normal"); doc.text("Pièce d'identité non fournie", bx.x+bx.w/2, y+boxH/2, {align:"center"}); return; }
+    if(!im){ doc.setFontSize(10); doc.setTextColor(90); doc.setFont("helvetica","normal"); doc.text("Pièce d'identité non fournie", bx.x+bx.w/2, by+boxH/2, {align:"center"}); return; }
     const pad = 3, mw = bx.w-2*pad, mh = boxH-2*pad, s = Math.min(mw/im.w, mh/im.h), w = im.w*s, h = im.h*s;
-    doc.addImage(im.url, "JPEG", bx.x+pad+(mw-w)/2, y+pad+(mh-h)/2, w, h, undefined, "MEDIUM");
+    doc.addImage(im.url, "JPEG", bx.x+pad+(mw-w)/2, by+pad+(mh-h)/2, w, h, undefined, "MEDIUM");
   });
 
   const n = doc.getNumberOfPages();
-  for(let i=1;i<=n;i++){ doc.setPage(i); doc.setFontSize(8); doc.setTextColor(...grey); doc.setFont("helvetica","normal");
-    doc.text(`Document généré le ${fdate(today())}`, M, 289); doc.text(`Page ${i} / ${n}`, W-M, 289, {align:"right"}); }
+  for(let i=1;i<=n;i++){ doc.setPage(i); doc.setDrawColor(0); doc.setLineWidth(.2); doc.line(M, 285, W-M, 285);
+    doc.setFontSize(8); doc.setTextColor(70); doc.setFont("helvetica","normal");
+    doc.text(`Fiche établie le ${fdate(today())}`, M, 289.5); doc.text(`Page ${i} / ${n}`, W-M, 289.5, {align:"right"}); }
   return doc;
 }
 async function makePdf(l){ const ids = await Promise.all([loadImg(l.piece_recto), loadImg(l.piece_verso)]); return buildPdf(l, ids); }
