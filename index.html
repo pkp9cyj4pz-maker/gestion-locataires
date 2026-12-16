@@ -367,9 +367,9 @@ function render(){
           <button class="btn sec" onclick="pdfPreview('${l.id}')">Aperçu</button>
           ${fam || l.brouillon ? "" : `<button class="btn sec" onclick="pdfOne('${l.id}')">PDF</button>`}
           ${l.archive
-            ? `<button class="btn sec" onclick="archiveLoc('${l.id}',false)">↩ Restaurer</button>`
+            ? `<button class="btn sec" onclick="archiveLoc('${l.id}',false)">↩ Restaurer</button>
+               <button class="btn danger" title="Supprimer" onclick="delLoc('${l.id}')">🗑 Supprimer</button>`
             : `<button class="btn sec" title="Archiver" onclick="archiveLoc('${l.id}',true)">📦 Archiver</button>`}
-          <button class="btn danger" title="Supprimer" onclick="delLoc('${l.id}')">🗑 Supprimer</button>
         </div>
       </div>
       <div class="months">${Array.from({length:12},(_,i)=>{const m=i+1,s=statut(l,m),p=payOf(l.id,m);
@@ -480,7 +480,8 @@ function editLoc(id){
     </fieldset>
     <fieldset><legend>Notes privées (jamais dans le PDF)</legend><textarea id="f_notes">${esc(l.notes)}</textarea></fieldset>
     <div class="mfoot">
-      ${id?`<button class="btn danger left" onclick="delLoc('${id}')">Supprimer</button>`:""}
+      ${id && l.archive ? `<button class="btn danger left" onclick="delLoc('${id}')">Supprimer</button>`
+        : id ? `<button class="btn sec left" onclick="archiveLoc('${id}',true)">📦 Archiver</button>` : ""}
       <button class="btn sec" onclick="closeModal()">Annuler</button>
       <button class="btn" id="saveLoc">Enregistrer</button>
     </div>
@@ -571,7 +572,8 @@ async function archiveLoc(id, on){
 }
 async function delLoc(id){
   const l = state.locs.find(x=>x.id===id);
-  if(!confirm(`Supprimer DÉFINITIVEMENT ${[l.prenom,l.nom].filter(Boolean).join(" ")||"ce locataire"} ?\n\nSa fiche, sa pièce d'identité et tout son historique de paiements seront effacés. Cette action est irréversible.\n\nPour le garder de côté, utilisez plutôt « Archiver ».`)) return;
+  if(!l.archive) return toast("Archivez d'abord ce locataire : la suppression se fait depuis les Archives");
+  if(!confirm(`Supprimer DÉFINITIVEMENT ${[l.prenom,l.nom].filter(Boolean).join(" ")||"ce locataire"} ?\n\nSa fiche, sa pièce d'identité et tout son historique de paiements seront effacés. Cette action est irréversible.`)) return;
   const { error } = await sb.from("locataires").delete().eq("id",id);
   if(error) return toast("Erreur : suppression impossible");
   await removeFiles([l.piece_recto, l.piece_verso]);
