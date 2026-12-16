@@ -10,6 +10,7 @@ create table if not exists public.bailleur (
   adresse    text,
   telephone  text,
   email      text,
+  derniere_sauvegarde timestamptz,
   updated_at timestamptz not null default now()
 );
 

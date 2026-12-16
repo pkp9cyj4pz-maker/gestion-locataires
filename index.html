@@ -146,6 +146,7 @@ legend{font-size:12px;font-weight:700;color:var(--brand);padding:0 6px}
     <button class="iconbtn" id="settingsBtn" title="Paramètres">⚙︎</button>
   </header>
   <main>
+    <div id="backupBanner"></div>
     <div class="stats" id="stats"></div>
 
     <div class="card">
@@ -327,7 +328,15 @@ function totaux(l){
 }
 
 /* ---------------- RENDU ---------------- */
+function renderBackupBanner(){
+  const d = state.bailleur.derniere_sauvegarde, jours = d ? (Date.now() - new Date(d)) / 864e5 : Infinity;
+  $("#backupBanner").innerHTML = (state.locs.length && jours > 30)
+    ? `<div class="card" style="background:var(--warnbg);border-color:#f1d9a8;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <span style="flex:1;min-width:180px">💾 ${d ? "Dernière sauvegarde il y a plus d'un mois." : "Aucune sauvegarde pour l'instant."} Pensez à en faire une.</span>
+        <button class="btn" onclick="backup()">Sauvegarder</button></div>` : "";
+}
 function render(){
+  renderBackupBanner();
   let tD=0,tF=0,imp=0,att=0; const byM = Array.from({length:12},()=>({d:0,f:0}));
   state.locs.forEach(l => {
     const t = totaux(l); att+=t.att; imp+=t.impayes;
@@ -637,6 +646,11 @@ function editSettings(){
       <div id="allowList" class="note">Chargement…</div>
       <div style="display:flex;gap:8px;margin-top:8px"><input id="allowEmail" type="email" placeholder="adresse@email.com"><button class="btn" id="allowAdd">Ajouter</button></div>
     </fieldset>` : ""}
+    <fieldset><legend>Sauvegarde</legend>
+      <p class="note" style="margin:0 0 8px">Un fichier ZIP avec un tableau Excel (tous les locataires, archives et paiements de toutes les années) et les pièces d'identité. À garder sur votre téléphone, votre ordinateur ou un cloud.</p>
+      <p class="note" style="margin:0 0 8px">Dernière sauvegarde : <b>${state.bailleur.derniere_sauvegarde ? fdate(state.bailleur.derniere_sauvegarde.slice(0,10)) : "jamais"}</b></p>
+      <button class="btn" onclick="backup()">💾 Télécharger une sauvegarde</button>
+    </fieldset>
     <fieldset><legend>Sécurité</legend>
       <p class="note" style="margin:0 0 8px">Connecté : <b>${esc(state.user?.email)}</b></p>
       <div class="grid">${field("s_p1","Nouveau mot de passe","","password")}${field("s_p2","Confirmer","","password")}</div>
@@ -810,6 +824,69 @@ async function pdfPreview(id){
       box.appendChild(c);
     }
   } catch(e){ console.error(e); const box=$("#pdfBox"); if(box) box.innerHTML = '<span class="note">Aperçu impossible</span>'; }
+}
+let _xlsx;
+function loadXlsx(){
+  if(_xlsx) return _xlsx;
+  _xlsx = new Promise((res, rej) => { const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+    s.onload = () => res(window.XLSX); s.onerror = () => { _xlsx = null; rej(new Error("xlsx")); }; document.head.appendChild(s); });
+  return _xlsx;
+}
+async function backup(){
+  toast("Préparation de la sauvegarde…");
+  try{
+    const XLSX = await loadXlsx();
+    const [lr, pr] = await Promise.all([ sb.from("locataires").select("*"), sb.from("paiements").select("*").order("annee").order("mois") ]);
+    if(lr.error || pr.error) throw (lr.error || pr.error);
+    const locs = lr.data, pays = pr.data, byId = Object.fromEntries(locs.map(l => [l.id, l]));
+    const ON = x => x===true ? "Oui" : x===false ? "Non" : "";
+    const statutL = l => l.archive ? "Archivé" : l.brouillon ? "Brouillon" : "Actif";
+    const rowsL = locs.map(l => ({
+      "Statut": statutL(l), "Catégorie": l.categorie==="familial" ? "Familial" : "Déclaré",
+      "Nom": l.nom||"", "Prénom": l.prenom||"", "Date de naissance": fdate(l.date_naissance), "Téléphone": l.telephone||"", "E-mail": l.email||"",
+      "Revenu mensuel (€)": l.revenu_mensuel, "Adresse": l.logement_adresse||"", "N° appartement": l.logement_numero||"",
+      "Type de bien": l.logement_type||"", "Superficie (m²)": l.logement_surface, "Meublé": ON(l.meuble), "Durée du bail": l.duree_bail||"",
+      "Date d'entrée": fdate(l.date_entree), "Date de sortie": fdate(l.date_sortie), "Loyer HC (€)": l.loyer_hc, "Charges (€)": l.charges,
+      "Loyer total (€)": du(l), "Caution (€)": l.depot_garantie, "Garant": ON(l.garant), "Nom du garant": l.garant_nom||"", "Tél. du garant": l.garant_telephone||"",
+      "Assurance": ON(l.assurance), "Compagnie d'assurance": l.assurance_nom||"", "Pièce d'identité": l.piece_recto ? "Oui (dossier pieces-identite)" : "Non",
+      "Archivé le": fdate(l.archive_le), "Notes privées": l.notes||"", "Identifiant": l.id }));
+    const rowsP = pays.map(p => { const l = byId[p.locataire_id] || {};
+      return { "Locataire": [l.prenom, l.nom].filter(Boolean).join(" "), "Adresse": l.logement_adresse||"", "N° appartement": l.logement_numero||"",
+        "Catégorie": l.categorie==="familial" ? "Familial" : "Déclaré", "Année": p.annee, "Mois": MOIS[p.mois-1],
+        "Montant (€)": p.montant, "Payé": p.paye ? "Oui" : "Non", "Date du paiement": fdate(p.date_paiement), "Mode": p.mode||"" }; });
+    // Récapitulatif par année
+    const ann = {};
+    pays.filter(p => p.paye).forEach(p => { const l = byId[p.locataire_id] || {}; const a = ann[p.annee] ||= { d:0, f:0 };
+      a[l.categorie==="familial" ? "f" : "d"] += num(p.montant); });
+    const rowsR = Object.keys(ann).sort().map(y => ({ "Année": +y, "Déclaré (€)": ann[y].d, "Familial (€)": ann[y].f, "Total (€)": ann[y].d + ann[y].f }));
+    const wb = XLSX.utils.book_new();
+    const add = (rows, name, empty) => { const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [empty]);
+      const keys = Object.keys(rows[0] || empty); ws["!cols"] = keys.map(k => ({ wch: Math.min(40, Math.max(k.length, ...rows.map(r => String(r[k] ?? "").length)) + 2) }));
+      XLSX.utils.book_append_sheet(wb, ws, name); };
+    add(rowsL, "Locataires", { "Nom":"(aucun locataire)" });
+    add(rowsP, "Paiements", { "Locataire":"(aucun paiement)" });
+    add(rowsR, "Revenus par année", { "Année":"(aucun paiement)" });
+    const zip = new JSZip(), stamp = today();
+    zip.file(`Locataires ${stamp}.xlsx`, XLSX.write(wb, { bookType:"xlsx", type:"array" }));
+    // Pièces d'identité
+    const dir = zip.folder("pieces-identite");
+    for(const l of locs){
+      for(const side of ["recto","verso"]){
+        const path = l["piece_"+side]; if(!path) continue;
+        let blob = null;
+        if(isDemo(path)){ try{ const r = await fetch(path); if(r.ok) blob = await r.blob(); } catch{} }
+        else { const { data } = await sb.storage.from(BUCKET).download(path); blob = data; }
+        if(blob) dir.file(fileName(l).replace(/\.pdf$/,"").replace(/^Fiche /,"") + ` - ${side}.jpg`, blob);
+      }
+    }
+    const out = await zip.generateAsync({ type:"blob" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(out); a.download = `Sauvegarde locataires ${stamp}.zip`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    const { data } = await sb.from("bailleur").upsert({ owner_id: state.user.id, derniere_sauvegarde: new Date().toISOString() }).select().single();
+    if(data) state.bailleur = data;
+    closeModal(); render(); toast("Sauvegarde téléchargée ✓");
+  } catch(e){ console.error(e); toast("Erreur pendant la sauvegarde"); }
 }
 async function pdfAll(){
   const list = state.locs.filter(l => l.categorie!=="familial" && !l.brouillon && !l.archive && !(l.date_sortie && l.date_sortie < today()));
